@@ -125,6 +125,7 @@ class Misc(unittest.TestCase):
     def test_symlink_to_protected_file_is_blocked(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root:
+            root = os.path.realpath(root)
             os.makedirs(os.path.join(root, ".kamal"))
             os.makedirs(os.path.join(root, "server"))
             secret = os.path.join(root, ".kamal", "secrets")
@@ -137,6 +138,7 @@ class Misc(unittest.TestCase):
     def test_protected_name_that_is_a_symlink_is_blocked(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            root, other = os.path.realpath(root), os.path.realpath(other)
             outside = os.path.join(other, "ship-it.env")
             open(outside, "w").close()
             os.symlink(outside, os.path.join(root, ".env"))
@@ -152,6 +154,7 @@ class Misc(unittest.TestCase):
     def test_dotdot_after_symlinked_folder_is_resolved(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root:
+            root = os.path.realpath(root)
             deep = os.path.join(root, ".kamal", "secrets-dir", "deep")
             os.makedirs(deep)
             os.symlink(deep, os.path.join(root, "sub"))
@@ -162,6 +165,7 @@ class Misc(unittest.TestCase):
     def test_project_reached_through_an_alias(self):
         import tempfile
         with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as other:
+            base, other = os.path.realpath(base), os.path.realpath(other)
             root = os.path.join(base, "ship-it")
             os.makedirs(root)
             outside = os.path.join(other, "ship-it.env")
@@ -177,6 +181,7 @@ class Misc(unittest.TestCase):
     def test_trailing_slash_or_dot_on_symlinked_protected_name(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            root, other = os.path.realpath(root), os.path.realpath(other)
             outside = os.path.join(other, "ship-it.env")
             open(outside, "w").close()
             os.symlink(outside, os.path.join(root, ".env"))
@@ -187,6 +192,7 @@ class Misc(unittest.TestCase):
     def test_lexical_dotdot_through_outside_link(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            root, other = os.path.realpath(root), os.path.realpath(other)
             os.symlink(other, os.path.join(root, "link"))
             self.assertIsNotNone(decide(ev(os.path.join(root, "link", "..", ".env")), root))
             os.makedirs(os.path.join(root, "testdata", "a"))
@@ -194,12 +200,28 @@ class Misc(unittest.TestCase):
             path = os.path.join(root, "l", "..", ".claude", "hooks", "foo_test.go")
             self.assertIsNotNone(decide(ev(path, "test-writer"), root))
 
-    def test_project_spelled_with_other_case(self):
-        self.assertIsNotNone(decide(ev("/REPO/.env"), ROOT))
+    def test_differently_cased_sibling_is_outside(self):
+        # On Linux /REPO is a different folder from /repo.
+        self.assertIsNotNone(decide(ev("/REPO/server/x_test.go", "test-writer"), ROOT))
+
+    def test_agent_allowed_through_project_alias(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as base:
+            base = os.path.realpath(base)
+            root = os.path.join(base, "ship-it")
+            os.makedirs(os.path.join(root, "server"))
+            alias = os.path.join(base, "alias")
+            os.symlink(root, alias)
+            target = os.path.join(alias, "server", "x_test.go")
+            # Claude Code spells the project through the alias.
+            self.assertIsNone(decide(ev(target, "test-writer"), alias))
+            # Mixed spellings (root given resolved, file through the alias) block: fail safe.
+            self.assertIsNotNone(decide(ev(os.path.join(alias, "server", "x.go"), "test-writer"), alias))
 
     def test_symlink_out_of_project_is_blocked_for_agents(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            root, other = os.path.realpath(root), os.path.realpath(other)
             target = os.path.join(other, "x_test.go")
             open(target, "w").close()
             link = os.path.join(root, "x_test.go")

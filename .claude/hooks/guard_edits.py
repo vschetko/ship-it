@@ -73,13 +73,15 @@ def matches(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(folded, p.casefold()) for p in patterns)
 
 
-def _relative(abs_path: str, root: str) -> str | None:
-    """Repo-relative POSIX path, or None outside root. Containment ignores letter case, so a
-    differently cased spelling of the project (case-insensitive filesystems) still counts."""
-    folded, folded_root = os.path.normcase(abs_path).casefold(), os.path.normcase(root).casefold()
-    if folded != folded_root and not folded.startswith(folded_root + os.sep.casefold()):
-        return None
-    return PurePosixPath(abs_path[len(root):].lstrip(os.sep).replace(os.sep, "/")).as_posix() or "."
+def _relative(abs_path: str, roots: list[str]) -> str | None:
+    """Repo-relative POSIX path under any spelling of the project root, or None outside.
+    Containment is exact (case-sensitive): on Linux, `Ship-It/` is a different folder."""
+    for root in roots:
+        if abs_path == root:
+            return "."
+        if abs_path.startswith(root + os.sep):
+            return PurePosixPath(os.path.relpath(abs_path, root).replace(os.sep, "/")).as_posix()
+    return None
 
 
 def _named(path: str) -> str:
@@ -99,13 +101,16 @@ def project_paths(file_path: str, project_dir: str) -> list[str | None]:
       spelled (aliases, `link/..`, trailing `/` or `/.`).
     """
     root = os.path.realpath(project_dir)
+    # The project as Claude Code spells it, and as the kernel resolves it (they differ when
+    # the path contains a symlink, e.g. macOS /tmp -> /private/tmp).
+    roots = list(dict.fromkeys([os.path.normpath(os.path.abspath(project_dir)), root]))
     raw = file_path if os.path.isabs(file_path) else os.path.join(root, file_path)
     lexical = os.path.normpath(raw)
     stripped = raw
     while stripped.endswith((os.sep, os.sep + ".")) and len(stripped) > 1:
         stripped = stripped[:-1] if stripped.endswith(os.sep) else stripped[:-2]
     views = [lexical, os.path.realpath(raw), _named(lexical), _named(stripped)]
-    return [_relative(v, root) for v in views]
+    return [_relative(v, roots) for v in views]
 
 
 def decide(event: object, project_dir: str) -> str | None:
