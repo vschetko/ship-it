@@ -200,9 +200,12 @@ class Misc(unittest.TestCase):
             path = os.path.join(root, "l", "..", ".claude", "hooks", "foo_test.go")
             self.assertIsNotNone(decide(ev(path, "test-writer"), root))
 
-    def test_differently_cased_sibling_is_outside(self):
-        # On Linux /REPO is a different folder from /repo.
-        self.assertIsNotNone(decide(ev("/REPO/server/x_test.go", "test-writer"), ROOT))
+    def test_project_matching_only_ignoring_case_is_blocked(self):
+        # Same folder on case-insensitive filesystems, a sibling on Linux: ambiguous either way.
+        for agent in [None, "test-writer"]:
+            for path in ["/REPO/.env", "/Repo/server/x_test.go"]:
+                with self.subTest(agent=agent, path=path):
+                    self.assertIsNotNone(decide(ev(path, agent), ROOT))
 
     def test_agent_allowed_through_project_alias(self):
         import tempfile

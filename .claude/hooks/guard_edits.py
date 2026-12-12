@@ -90,6 +90,17 @@ def _named(path: str) -> str:
     return os.path.join(os.path.realpath(folder), name)
 
 
+def _under_root_ignoring_case(file_path: str, project_dir: str) -> bool:
+    roots = {os.path.normpath(os.path.abspath(project_dir)), os.path.realpath(project_dir)}
+    candidates = {os.path.normpath(file_path), os.path.realpath(file_path)}
+    for c in candidates:
+        for r in roots:
+            c_f, r_f = c.casefold(), r.casefold()
+            if c_f == r_f or c_f.startswith(r_f + os.sep):
+                return True
+    return False
+
+
 def project_paths(file_path: str, project_dir: str) -> list[str | None]:
     """Every reasonable reading of the path, each repo-relative or None outside the project.
 
@@ -133,6 +144,14 @@ def decide(event: object, project_dir: str) -> str | None:
         return "guard_edits: agent_type is not a string; blocking to be safe."
     views = project_paths(file_path, project_dir)
     inside = [v for v in views if v is not None]
+
+    if not inside and _under_root_ignoring_case(file_path, project_dir):
+        # On case-insensitive filesystems (macOS, Windows, WSL /mnt/<drive>) this is the
+        # project; on Linux it is a different folder. Either way it's ambiguous: block.
+        return (
+            f"{file_path} matches the project folder only when letter case is ignored. "
+            "Use the project path exactly as spelled."
+        )
 
     for rel in inside:
         if matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
