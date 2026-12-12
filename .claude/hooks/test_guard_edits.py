@@ -114,6 +114,35 @@ class Misc(unittest.TestCase):
                 finally:
                     sys.stdin, sys.stderr = old_in, old_err
 
+    def test_case_variants_of_protected_files(self):
+        for path in ["/repo/.ENV", "/repo/levels/Payments.ENC.yaml", "/repo/.Kamal/Secrets"]:
+            with self.subTest(path=path):
+                self.assertIsNotNone(decide(ev(path), ROOT))
+
+    def test_missing_project_dir_blocks(self):
+        self.assertIsNotNone(decide(ev("/repo/server/main.go"), ""))
+
+    def test_symlink_to_protected_file_is_blocked(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, ".kamal"))
+            os.makedirs(os.path.join(root, "server"))
+            secret = os.path.join(root, ".kamal", "secrets")
+            open(secret, "w").close()
+            link = os.path.join(root, "server", "x_test.go")
+            os.symlink(secret, link)
+            self.assertIsNotNone(decide(ev(link, "test-writer"), root))
+            self.assertIsNotNone(decide(ev(link), root))
+
+    def test_symlink_out_of_project_is_blocked_for_agents(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            target = os.path.join(other, "x_test.go")
+            open(target, "w").close()
+            link = os.path.join(root, "x_test.go")
+            os.symlink(target, link)
+            self.assertIsNotNone(decide(ev(link, "test-writer"), root))
+
     def test_unknown_agent_only_protected_rules(self):
         self.assertIsNone(decide(ev("/repo/server/main.go", "Explore"), ROOT))
 

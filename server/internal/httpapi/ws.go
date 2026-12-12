@@ -59,7 +59,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.hub.track(c) {
-		_ = c.Close(websocket.StatusGoingAway, closeReasonServerUpdated)
+		// Shutdown began during the handshake. Cut it at once rather than hold shutdown on a
+		// close handshake; the client's reconnect gets 503 until the new server is up.
+		_ = c.CloseNow()
 		return
 	}
 	defer s.hub.untrack(c)

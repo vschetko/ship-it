@@ -57,9 +57,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // CloseWebSockets closes every open WebSocket with 1001 "server updated" and refuses new
-// ones (503). Call it after http.Server.Shutdown, then WaitWebSockets.
-func (s *Server) CloseWebSockets() {
-	s.hub.closeAll()
+// ones (503). Clients that don't finish the close handshake before ctx ends are cut off.
+// Run it alongside http.Server.Shutdown (which doesn't track WebSockets), then call
+// WaitWebSockets.
+func (s *Server) CloseWebSockets(ctx context.Context) {
+	s.hub.closeAll(ctx)
 }
 
 // WaitWebSockets blocks until every WebSocket handler has returned or ctx ends.

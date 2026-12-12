@@ -64,13 +64,16 @@ ALLOWED = {
 
 
 def matches(path: str, patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatch(path, p) for p in patterns)
+    """Case-insensitive glob match, so `.ENV` can't slip past `.env`."""
+    folded = path.casefold()
+    return any(fnmatch.fnmatchcase(folded, p.casefold()) for p in patterns)
 
 
 def relative_to_project(file_path: str, project_dir: str) -> str | None:
-    """Repo-relative POSIX path, or None if the file is outside the project."""
-    abs_path = os.path.normpath(os.path.join(project_dir, file_path))
-    root = os.path.normpath(project_dir)
+    """Repo-relative POSIX path of the file's real location, or None if that lies outside
+    the project. Symlinks are resolved on both sides, so a link can't disguise its target."""
+    root = os.path.realpath(project_dir)
+    abs_path = os.path.realpath(os.path.join(root, file_path))
     if abs_path != root and not abs_path.startswith(root + os.sep):
         return None
     return PurePosixPath(os.path.relpath(abs_path, root).replace(os.sep, "/")).as_posix()
@@ -78,6 +81,8 @@ def relative_to_project(file_path: str, project_dir: str) -> str | None:
 
 def decide(event: object, project_dir: str) -> str | None:
     """Return a block reason, or None to allow. Malformed input is blocked."""
+    if not project_dir:
+        return "guard_edits: CLAUDE_PROJECT_DIR is not set; blocking to be safe."
     if not isinstance(event, dict):
         return "guard_edits: hook input is not a JSON object; blocking to be safe."
     tool_input = event.get("tool_input") or {}
@@ -122,9 +127,9 @@ def main() -> int:
     # Fail closed: Claude Code treats any exit code other than 2 as a non-blocking error.
     try:
         event = json.load(sys.stdin)
-        cwd = event.get("cwd") if isinstance(event, dict) else None
-        project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or cwd or os.getcwd()
-        reason = decide(event, project_dir)
+        # Only the project dir Claude Code sets; cwd may be a subfolder, which would make
+        # protected root files look "outside the project".
+        reason = decide(event, os.environ.get("CLAUDE_PROJECT_DIR", ""))
     except Exception as err:  # noqa: BLE001 - any failure must block, never allow
         print(f"guard_edits: {type(err).__name__}: {err}; blocking to be safe.", file=sys.stderr)
         return 2

@@ -164,7 +164,7 @@ func TestCloseWebSocketsSendsServerUpdated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	go s.CloseWebSockets()
+	go s.CloseWebSockets(ctx)
 	_, _, err := c.Read(ctx)
 	var ce websocket.CloseError
 	if !errors.As(err, &ce) {
@@ -182,7 +182,7 @@ func TestNewConnectionsRefusedAfterClose(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	s, ts := newTestServer(t, Config{})
-	s.CloseWebSockets()
+	s.CloseWebSockets(ctx)
 
 	_, resp, err := websocket.Dial(ctx, wsURL(ts), nil)
 	if resp != nil && resp.Body != nil {
@@ -213,8 +213,9 @@ func TestWaitWithoutCloseRefusesNewConnections(t *testing.T) {
 }
 
 func TestShutdownRaceWithNewConnections(t *testing.T) {
-	// Connections arriving while shutdown runs either get served and closed with 1001, or
-	// are refused with 503; WaitWebSockets returns only after every handler. Run with -race.
+	// Connections arriving while shutdown runs get one of: served and closed with 1001,
+	// refused with 503, or cut during the handshake. WaitWebSockets returns only after every
+	// handler, and -race sees no data race.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	s, ts := newTestServer(t, Config{})
@@ -237,15 +238,15 @@ func TestShutdownRaceWithNewConnections(t *testing.T) {
 			}
 			defer func() { _ = c.CloseNow() }()
 			_, _, err = c.Read(ctx)
-			if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
-				results <- fmt.Errorf("close status %v, want 1001: %w", got, err)
+			if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway && got != -1 {
+				results <- fmt.Errorf("close status %v, want 1001 or a cut connection: %w", got, err)
 				return
 			}
 			results <- nil
 		}()
 	}
 	time.Sleep(5 * time.Millisecond)
-	s.CloseWebSockets()
+	s.CloseWebSockets(ctx)
 	if err := s.WaitWebSockets(ctx); err != nil {
 		t.Fatalf("wait: %v", err)
 	}
@@ -321,5 +322,31 @@ func TestWebSocketStaysOpenAcrossPings(t *testing.T) {
 		if err := <-msgs; err != nil {
 			t.Fatalf("read after idle: %v", err)
 		}
+	}
+}
+
+func TestCloseWebSocketsCutsClientsThatDontAnswer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s, ts := newTestServer(t, Config{})
+	c := dial(ctx, t, ts)
+	if err := c.Write(ctx, websocket.MessageText, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.Read(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The client stops reading, so it never answers the close handshake.
+
+	closeCtx, cancelClose := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancelClose()
+	start := time.Now()
+	s.CloseWebSockets(closeCtx)
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("CloseWebSockets took %v, want it bounded by its context (~100ms)", took)
+	}
+	// The handler ends once the library's close timeout (5 s) gives up on the client.
+	if err := s.WaitWebSockets(ctx); err != nil {
+		t.Errorf("wait: %v", err)
 	}
 }

@@ -16,7 +16,12 @@ import (
 )
 
 // shutdownTimeout fits inside Kamal's 10 s stop timeout for proxied containers (ADR 0002).
-const shutdownTimeout = 8 * time.Second
+// The server waits wsCloseTimeout for WebSocket close handshakes before moving on; the
+// library bounds each handshake at 5 s, inside shutdownTimeout.
+const (
+	shutdownTimeout = 8 * time.Second
+	wsCloseTimeout  = 3 * time.Second
+)
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -62,10 +67,18 @@ func run(log *slog.Logger) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	// Shutdown stops new connections but doesn't track WebSockets (hijacked). Close those
-	// synchronously afterwards, then wait for their handlers, all inside the timeout.
+	// Shutdown drains plain HTTP but doesn't track WebSockets (hijacked), so close those in
+	// parallel. Everything, including waiting for the WebSocket handlers, ends by
+	// shutdownTimeout.
+	closeCtx, cancelClose := context.WithTimeout(shutdownCtx, wsCloseTimeout)
+	defer cancelClose()
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		api.CloseWebSockets(closeCtx)
+	}()
 	err := srv.Shutdown(shutdownCtx)
-	api.CloseWebSockets()
+	<-closed
 	if werr := api.WaitWebSockets(shutdownCtx); werr != nil {
 		err = errors.Join(err, werr)
 	}

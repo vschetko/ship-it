@@ -56,8 +56,11 @@ func (h *hub) untrack(c *websocket.Conn) {
 }
 
 // closeAll closes every connection with 1001 "server updated" and refuses new ones.
-// It returns when every close handshake has finished or timed out.
-func (h *hub) closeAll() {
+// It returns when every close handshake has finished, or when ctx ends, whichever is
+// first. Handshakes still running then end on their own: the library waits at most 5 s for
+// the client (coder/websocket's Close), and the handlers stay counted, so wait still
+// covers them.
+func (h *hub) closeAll(ctx context.Context) {
 	h.mu.Lock()
 	h.closing = true
 	conns := make([]*websocket.Conn, 0, len(h.conns))
@@ -70,7 +73,15 @@ func (h *hub) closeAll() {
 	for _, c := range conns {
 		wg.Go(func() { _ = c.Close(websocket.StatusGoingAway, closeReasonServerUpdated) })
 	}
-	wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 // wait blocks until every handler has returned or ctx ends. It also stops new handlers,
