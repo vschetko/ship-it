@@ -11,6 +11,10 @@ Runs before every Edit / Write / NotebookEdit call, in the main session and in s
 Exit code 0 allows the call; exit code 2 blocks it, and stderr is shown to the agent as the
 reason. The hook receives JSON on stdin; `agent_type` is present when a subagent makes the call.
 
+Threat model: a seatbelt against *accidental* edits by agents and the main session, not a
+security boundary against a hostile process. Every reasonable reading of a path is checked
+(see project_paths), and any doubt blocks.
+
 Known limit: this guards the editing tools only. An agent with Bash can still write files
 through the shell. The slice steps catch that with a `git status` check after each agent runs
 (ADR 0003).
@@ -70,29 +74,38 @@ def matches(path: str, patterns: list[str]) -> bool:
 
 
 def _relative(abs_path: str, root: str) -> str | None:
-    if abs_path != root and not abs_path.startswith(root + os.sep):
+    """Repo-relative POSIX path, or None outside root. Containment ignores letter case, so a
+    differently cased spelling of the project (case-insensitive filesystems) still counts."""
+    folded, folded_root = os.path.normcase(abs_path).casefold(), os.path.normcase(root).casefold()
+    if folded != folded_root and not folded.startswith(folded_root + os.sep.casefold()):
         return None
-    return PurePosixPath(os.path.relpath(abs_path, root).replace(os.sep, "/")).as_posix()
+    return PurePosixPath(abs_path[len(root):].lstrip(os.sep).replace(os.sep, "/")).as_posix() or "."
 
 
-def project_paths(file_path: str, project_dir: str) -> tuple[str | None, str | None]:
-    """Two repo-relative views of the file, each None where it lies outside the project:
+def _named(path: str) -> str:
+    """The folder resolved through symlinks, the last name kept as written."""
+    folder, name = os.path.split(path)
+    return os.path.join(os.path.realpath(folder), name)
 
-    - named: the folder resolved through symlinks and `..`, with the file's own name kept.
-      A protected name stays protected when it is itself a symlink (`.env -> ~/secrets`),
-      however the folder is spelled (aliases, `link/..`).
-    - target: the fully resolved path, so a harmless name can't reach a protected file
-      (`x_test.go -> .kamal/secrets`).
+
+def project_paths(file_path: str, project_dir: str) -> list[str | None]:
+    """Every reasonable reading of the path, each repo-relative or None outside the project.
+
+    - lexical: `..` collapsed as text, as Claude Code's tools resolve paths;
+    - target: fully resolved by the kernel, so a harmless name can't reach a protected file
+      (`x_test.go -> .kamal/secrets`);
+    - named (both ways): the folder resolved, the file's own name kept, so a protected name
+      stays protected when it is itself a symlink (`.env -> ~/secrets`), however the folder is
+      spelled (aliases, `link/..`, trailing `/` or `/.`).
     """
     root = os.path.realpath(project_dir)
     raw = file_path if os.path.isabs(file_path) else os.path.join(root, file_path)
-    target = os.path.realpath(raw)
-    folder, name = os.path.split(raw)
-    if name in ("", ".", ".."):
-        named = target
-    else:
-        named = os.path.join(os.path.realpath(folder), name)
-    return _relative(named, root), _relative(target, root)
+    lexical = os.path.normpath(raw)
+    stripped = raw
+    while stripped.endswith((os.sep, os.sep + ".")) and len(stripped) > 1:
+        stripped = stripped[:-1] if stripped.endswith(os.sep) else stripped[:-2]
+    views = [lexical, os.path.realpath(raw), _named(lexical), _named(stripped)]
+    return [_relative(v, root) for v in views]
 
 
 def decide(event: object, project_dir: str) -> str | None:
@@ -113,23 +126,24 @@ def decide(event: object, project_dir: str) -> str | None:
     agent = event.get("agent_type")
     if agent is not None and not isinstance(agent, str):
         return "guard_edits: agent_type is not a string; blocking to be safe."
-    named, target = project_paths(file_path, project_dir)
+    views = project_paths(file_path, project_dir)
+    inside = [v for v in views if v is not None]
 
-    for rel in (named, target):
-        if rel is not None and matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
+    for rel in inside:
+        if matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
             return (
                 f"{rel} is protected (secrets, encrypted levels or agent guardrails). "
                 "Only the owner edits it, by hand."
             )
 
-    if agent and (named is None or target is None):
+    if agent and len(inside) != len(views):
         return f"{agent} may only edit files inside the project; {file_path} leads outside it."
 
     if agent in ALLOWED:
         allowed = ALLOWED[agent]
         if not allowed:
-            return f"{agent} is read-only and cannot edit {named}. Report the change instead."
-        for rel in (named, target):
+            return f"{agent} is read-only and cannot edit {inside[0]}. Report the change instead."
+        for rel in inside:
             if not matches(rel, allowed):
                 return (
                     f"{agent} may edit only {', '.join(allowed)}; {rel} is outside that. "

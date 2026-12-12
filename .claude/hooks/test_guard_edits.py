@@ -174,6 +174,29 @@ class Misc(unittest.TestCase):
             open(os.path.join(root, "main.go"), "w").close()
             self.assertIsNone(decide(ev(os.path.join(alias, "main.go")), root))
 
+    def test_trailing_slash_or_dot_on_symlinked_protected_name(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            outside = os.path.join(other, "ship-it.env")
+            open(outside, "w").close()
+            os.symlink(outside, os.path.join(root, ".env"))
+            for suffix in ["/", "/.", "//", "/./"]:
+                with self.subTest(suffix=suffix):
+                    self.assertIsNotNone(decide(ev(os.path.join(root, ".env") + suffix), root))
+
+    def test_lexical_dotdot_through_outside_link(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            os.symlink(other, os.path.join(root, "link"))
+            self.assertIsNotNone(decide(ev(os.path.join(root, "link", "..", ".env")), root))
+            os.makedirs(os.path.join(root, "testdata", "a"))
+            os.symlink(os.path.join(root, "testdata", "a"), os.path.join(root, "l"))
+            path = os.path.join(root, "l", "..", ".claude", "hooks", "foo_test.go")
+            self.assertIsNotNone(decide(ev(path, "test-writer"), root))
+
+    def test_project_spelled_with_other_case(self):
+        self.assertIsNotNone(decide(ev("/REPO/.env"), ROOT))
+
     def test_symlink_out_of_project_is_blocked_for_agents(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
