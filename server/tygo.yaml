@@ -1,0 +1,5 @@
+packages:
+  - path: "github.com/vschetko/ship-it/server/internal/protocol"
+    output_path: "../web/src/protocol/generated.ts"
+    frontmatter: |
+      // Source: server/internal/protocol. Regenerate with: cd server && tygo generate

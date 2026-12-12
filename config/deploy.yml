@@ -1,0 +1,46 @@
+# Ship It! on the cv-app VPS as its own Kamal service (ADR 0002).
+#
+# Shared with cv-app: the server, kamal-proxy and the Cloudflare Tunnel. kamal-proxy
+# routes by hostname; the tunnel's route shipit.shchetkov.dev -> http://kamal-proxy:80 is
+# set in Cloudflare's dashboard. This file defines no proxy run options: the proxy belongs
+# to cv-app's config, and `kamal proxy ...` commands here act on cv-app's proxy too.
+
+service: shipit
+image: shipit
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("DEPLOY_HOST") %>
+    options:
+      # The server has no swap: every container on it is capped (ADR 0002).
+      memory: 256m
+
+proxy:
+  host: shipit.shchetkov.dev
+  # Cloudflare serves HTTPS; the tunnel encrypts the hop to the server (cv-app ADR 0005).
+  ssl: false
+  app_port: 8080
+  healthcheck:
+    path: /up
+  # Day-1 check (ADR 0002): whether this bounds WebSockets is undocumented. If a WebSocket
+  # held open through the tunnel gets cut at 30 s, raise it here.
+  response_timeout: 30
+
+# Kamal tunnels this registry port to the server's localhost while pulling. cv-app uses
+# 5555 (production) and 5556 (staging).
+registry:
+  server: localhost:5557
+
+builder:
+  arch: amd64
+
+env:
+  clear:
+    PORT: "8080"
+
+deploy_timeout: 60
+
+# Same as cv-app for now (its issue #10 tracks a non-root deploy user).
+ssh:
+  user: root

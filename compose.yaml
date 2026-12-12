@@ -1,0 +1,9 @@
+# Local run: docker compose up --build  →  http://localhost:8080
+# Postgres joins on day 10.
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      APP_VERSION: local

@@ -1,0 +1,77 @@
+name: Deploy
+
+# Started by hand (ADR 0002, Q41). Before launch this may also run on every merge to main,
+# but only once the first manual deploy has worked. After launch it stays manual and must
+# refuse while games run (activeGames from /up), which comes with the game slices.
+#
+# Modelled on cv-app's Deploy workflow: secrets come from the "production" Environment
+# (main only), and actions are pinned to full commit SHAs.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Refuse runs not started from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Start the Deploy workflow from main (got $GITHUB_REF)."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+
+      - name: Install Kamal (pinned)
+        run: gem install kamal -v 2.12.0 --no-document
+
+      # StrictHostKeyChecking makes Kamal refuse a server whose host key is missing from or
+      # doesn't match SSH_KNOWN_HOSTS.
+      - name: Load the server SSH key and pin the host key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          if [[ -z "$SSH_KNOWN_HOSTS" ]]; then
+            echo "::error::The production Environment has no SSH_KNOWN_HOSTS variable."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host *\n  StrictHostKeyChecking yes\n  UserKnownHostsFile ~/.ssh/known_hosts\n' > ~/.ssh/config
+          chmod 600 ~/.ssh/known_hosts ~/.ssh/config
+          sock="$RUNNER_TEMP/ssh-agent.sock"
+          ssh-agent -a "$sock" > /dev/null
+          echo "SSH_AUTH_SOCK=$sock" >> "$GITHUB_ENV"
+          SSH_AUTH_SOCK="$sock" ssh-add - <<< "$SSH_PRIVATE_KEY"
+
+      - name: Deploy with Kamal
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: kamal deploy --version "${GITHUB_SHA::12}"
+
+      - name: Check the live health endpoint
+        run: |
+          for _ in $(seq 1 10); do
+            if curl -fsS https://shipit.shchetkov.dev/up | grep -q "\"version\":\"${GITHUB_SHA::12}\""; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::https://shipit.shchetkov.dev/up doesn't report version ${GITHUB_SHA::12}."
+          exit 1
