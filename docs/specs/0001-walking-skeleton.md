@@ -28,7 +28,10 @@ rules) and the agent guardrails.
    returns `200` with a plain-text note that the frontend isn't built.
 6. On `SIGTERM` or `SIGINT`, the server stops accepting connections, closes every open
    WebSocket with status `1001` and the reason `server updated`, then exits, all within 8 s.
-   That fits Kamal's 10 s stop timeout.
+   That fits Kamal's 10 s stop timeout. New WebSocket requests during shutdown get `503`.
+   A client that doesn't answer the close handshake in time is cut when the process
+   exits. That's still a normal exit (code 0), logged as a warning. *(Clarified after code
+   review: the WebSocket library can't interrupt a close handshake in progress.)*
 7. It listens on `PORT`, `8080` when unset, and logs JSON with `log/slog`.
 
 ### Protocol types

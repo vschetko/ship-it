@@ -69,14 +69,30 @@ def matches(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(folded, p.casefold()) for p in patterns)
 
 
-def relative_to_project(file_path: str, project_dir: str) -> str | None:
-    """Repo-relative POSIX path of the file's real location, or None if that lies outside
-    the project. Symlinks are resolved on both sides, so a link can't disguise its target."""
-    root = os.path.realpath(project_dir)
-    abs_path = os.path.realpath(os.path.join(root, file_path))
+def _relative(abs_path: str, root: str) -> str | None:
     if abs_path != root and not abs_path.startswith(root + os.sep):
         return None
     return PurePosixPath(os.path.relpath(abs_path, root).replace(os.sep, "/")).as_posix()
+
+
+def project_paths(file_path: str, project_dir: str) -> tuple[str | None, str | None]:
+    """The file's repo-relative path as written and as resolved through symlinks; None
+    where it lies outside the project. Both are checked: a protected name must stay
+    protected when it is a symlink (`.env -> ~/secrets`), and a harmless name must not
+    reach a protected target (`x_test.go -> .kamal/secrets`)."""
+    root = os.path.realpath(project_dir)
+    if not os.path.isabs(file_path):
+        literal = os.path.normpath(os.path.join(root, file_path))
+    else:
+        # An absolute path may spell the project root through a symlink: map it onto root.
+        literal_root = os.path.normpath(project_dir)
+        normalized = os.path.normpath(file_path)
+        if normalized == literal_root or normalized.startswith(literal_root + os.sep):
+            literal = os.path.join(root, os.path.relpath(normalized, literal_root))
+        else:
+            literal = normalized
+    resolved = os.path.realpath(literal)
+    return _relative(literal, root), _relative(resolved, root)
 
 
 def decide(event: object, project_dir: str) -> str | None:
@@ -97,28 +113,28 @@ def decide(event: object, project_dir: str) -> str | None:
     agent = event.get("agent_type")
     if agent is not None and not isinstance(agent, str):
         return "guard_edits: agent_type is not a string; blocking to be safe."
-    rel = relative_to_project(file_path, project_dir)
+    literal, resolved = project_paths(file_path, project_dir)
 
-    if rel is None:
-        if agent:
-            return f"{agent} may only edit files inside the project; {file_path} is outside it."
-        return None
+    for rel in (literal, resolved):
+        if rel is not None and matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
+            return (
+                f"{rel} is protected (secrets, encrypted levels or agent guardrails). "
+                "Only the owner edits it, by hand."
+            )
 
-    if matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
-        return (
-            f"{rel} is protected (secrets, encrypted levels or agent guardrails). "
-            "Only the owner edits it, by hand."
-        )
+    if agent and (literal is None or resolved is None):
+        return f"{agent} may only edit files inside the project; {file_path} leads outside it."
 
     if agent in ALLOWED:
         allowed = ALLOWED[agent]
         if not allowed:
-            return f"{agent} is read-only and cannot edit {rel}. Report the change instead."
-        if not matches(rel, allowed):
-            return (
-                f"{agent} may edit only {', '.join(allowed)}; {rel} is outside that. "
-                "Put the needed change in your report instead."
-            )
+            return f"{agent} is read-only and cannot edit {literal}. Report the change instead."
+        for rel in (literal, resolved):
+            if not matches(rel, allowed):
+                return (
+                    f"{agent} may edit only {', '.join(allowed)}; {rel} is outside that. "
+                    "Put the needed change in your report instead."
+                )
 
     return None
 

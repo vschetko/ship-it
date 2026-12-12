@@ -213,9 +213,8 @@ func TestWaitWithoutCloseRefusesNewConnections(t *testing.T) {
 }
 
 func TestShutdownRaceWithNewConnections(t *testing.T) {
-	// Connections arriving while shutdown runs get one of: served and closed with 1001,
-	// refused with 503, or cut during the handshake. WaitWebSockets returns only after every
-	// handler, and -race sees no data race.
+	// Connections arriving while shutdown runs are either served and closed with 1001, or
+	// refused with 503. WaitWebSockets returns only after every handler; run with -race.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	s, ts := newTestServer(t, Config{})
@@ -238,8 +237,8 @@ func TestShutdownRaceWithNewConnections(t *testing.T) {
 			}
 			defer func() { _ = c.CloseNow() }()
 			_, _, err = c.Read(ctx)
-			if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway && got != -1 {
-				results <- fmt.Errorf("close status %v, want 1001 or a cut connection: %w", got, err)
+			if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+				results <- fmt.Errorf("close status %v, want 1001: %w", got, err)
 				return
 			}
 			results <- nil
@@ -345,7 +344,7 @@ func TestCloseWebSocketsCutsClientsThatDontAnswer(t *testing.T) {
 	if took := time.Since(start); took > time.Second {
 		t.Errorf("CloseWebSockets took %v, want it bounded by its context (~100ms)", took)
 	}
-	// The handler ends once the library's close timeout (5 s) gives up on the client.
+	// The handler ends once the library's close timeouts give up on the client (≤ 10 s).
 	if err := s.WaitWebSockets(ctx); err != nil {
 		t.Errorf("wait: %v", err)
 	}

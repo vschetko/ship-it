@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -16,8 +15,9 @@ import (
 )
 
 // shutdownTimeout fits inside Kamal's 10 s stop timeout for proxied containers (ADR 0002).
-// The server waits wsCloseTimeout for WebSocket close handshakes before moving on; the
-// library bounds each handshake at 5 s, inside shutdownTimeout.
+// WebSocket clients get wsCloseTimeout to answer the 1001 close. A client that hasn't
+// answered when shutdownTimeout runs out is cut when the process exits; that is a normal
+// exit, logged as a warning.
 const (
 	shutdownTimeout = 8 * time.Second
 	wsCloseTimeout  = 3 * time.Second
@@ -77,12 +77,16 @@ func run(log *slog.Logger) error {
 		defer close(closed)
 		api.CloseWebSockets(closeCtx)
 	}()
-	err := srv.Shutdown(shutdownCtx)
-	<-closed
-	if werr := api.WaitWebSockets(shutdownCtx); werr != nil {
-		err = errors.Join(err, werr)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Warn("HTTP requests still running at shutdown deadline", slog.String("err", err.Error()))
 	}
-	return err
+	<-closed
+	if err := api.WaitWebSockets(shutdownCtx); err != nil {
+		log.Warn("WebSocket clients didn't finish closing; the OS closes them at exit",
+			slog.String("err", err.Error()))
+	}
+	log.Info("stopped")
+	return nil
 }
 
 func envOr(key, fallback string) string {

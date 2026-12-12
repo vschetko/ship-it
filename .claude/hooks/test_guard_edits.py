@@ -134,6 +134,21 @@ class Misc(unittest.TestCase):
             self.assertIsNotNone(decide(ev(link, "test-writer"), root))
             self.assertIsNotNone(decide(ev(link), root))
 
+    def test_protected_name_that_is_a_symlink_is_blocked(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+            outside = os.path.join(other, "ship-it.env")
+            open(outside, "w").close()
+            os.symlink(outside, os.path.join(root, ".env"))
+            os.makedirs(os.path.join(root, "config"))
+            inside = os.path.join(root, "config", "dev.env")
+            open(inside, "w").close()
+            os.symlink(inside, os.path.join(root, ".env.local"))
+            for name in [".env", ".env.local"]:
+                for agent in [None, "test-writer"]:
+                    with self.subTest(name=name, agent=agent):
+                        self.assertIsNotNone(decide(ev(os.path.join(root, name), agent), root))
+
     def test_symlink_out_of_project_is_blocked_for_agents(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:

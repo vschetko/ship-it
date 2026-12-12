@@ -57,9 +57,9 @@ func (h *hub) untrack(c *websocket.Conn) {
 
 // closeAll closes every connection with 1001 "server updated" and refuses new ones.
 // It returns when every close handshake has finished, or when ctx ends, whichever is
-// first. Handshakes still running then end on their own: the library waits at most 5 s for
-// the client (coder/websocket's Close), and the handlers stay counted, so wait still
-// covers them.
+// first. A handshake still running carries on in the background (coder/websocket's Close
+// can take up to 10 s with an unresponsive client, and nothing can interrupt it). The
+// process's shutdown budget bounds it: when the process exits, the OS closes the socket.
 func (h *hub) closeAll(ctx context.Context) {
 	h.mu.Lock()
 	h.closing = true
