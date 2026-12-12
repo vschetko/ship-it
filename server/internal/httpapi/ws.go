@@ -45,17 +45,24 @@ func keepAlive(ctx context.Context, p pinger, interval time.Duration) error {
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
+	// Counted from before the upgrade, so shutdown waits for every handshake in flight.
+	if !s.hub.begin() {
+		http.Error(w, "server updating, reconnect shortly", http.StatusServiceUnavailable)
+		return
+	}
+	defer s.hub.end()
+
 	// Accept's default options reject an Origin that doesn't match the Host.
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		s.log.Info("websocket handshake rejected", slog.String("err", err.Error()))
 		return
 	}
-	if !s.hub.add(c) {
+	if !s.hub.track(c) {
 		_ = c.Close(websocket.StatusGoingAway, closeReasonServerUpdated)
 		return
 	}
-	defer s.hub.remove(c)
+	defer s.hub.untrack(c)
 	c.SetReadLimit(maxMessageBytes)
 
 	ctx, cancel := context.WithCancel(r.Context())

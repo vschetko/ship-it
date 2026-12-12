@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -183,10 +184,75 @@ func TestNewConnectionsRefusedAfterClose(t *testing.T) {
 	s, ts := newTestServer(t, Config{})
 	s.CloseWebSockets()
 
-	c := dial(ctx, t, ts)
-	_, _, err := c.Read(ctx)
-	if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
-		t.Errorf("close status = %v, want 1001 (err %v)", got, err)
+	_, resp, err := websocket.Dial(ctx, wsURL(ts), nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err == nil {
+		t.Fatal("dial succeeded, want refusal")
+	}
+	if resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("response = %v, want 503", resp)
+	}
+}
+
+func TestWaitWithoutCloseRefusesNewConnections(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s, ts := newTestServer(t, Config{})
+	if err := s.WaitWebSockets(ctx); err != nil {
+		t.Fatalf("wait with no connections: %v", err)
+	}
+	_, resp, err := websocket.Dial(ctx, wsURL(ts), nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err == nil || resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("dial after wait: err=%v resp=%v, want 503", err, resp)
+	}
+}
+
+func TestShutdownRaceWithNewConnections(t *testing.T) {
+	// Connections arriving while shutdown runs either get served and closed with 1001, or
+	// are refused with 503; WaitWebSockets returns only after every handler. Run with -race.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s, ts := newTestServer(t, Config{})
+
+	const clients = 20
+	results := make(chan error, clients)
+	for range clients {
+		go func() {
+			c, resp, err := websocket.Dial(ctx, wsURL(ts), nil)
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			if err != nil {
+				if resp != nil && resp.StatusCode == http.StatusServiceUnavailable {
+					results <- nil
+					return
+				}
+				results <- err
+				return
+			}
+			defer func() { _ = c.CloseNow() }()
+			_, _, err = c.Read(ctx)
+			if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+				results <- fmt.Errorf("close status %v, want 1001: %w", got, err)
+				return
+			}
+			results <- nil
+		}()
+	}
+	time.Sleep(5 * time.Millisecond)
+	s.CloseWebSockets()
+	if err := s.WaitWebSockets(ctx); err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	for range clients {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
 	}
 }
 

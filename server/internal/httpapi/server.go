@@ -57,7 +57,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // CloseWebSockets closes every open WebSocket with 1001 "server updated" and refuses new
-// ones. Register it with http.Server.RegisterOnShutdown.
+// ones (503). Call it after http.Server.Shutdown, then WaitWebSockets.
 func (s *Server) CloseWebSockets() {
 	s.hub.closeAll()
 }

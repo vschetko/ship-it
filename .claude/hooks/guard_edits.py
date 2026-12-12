@@ -76,14 +76,22 @@ def relative_to_project(file_path: str, project_dir: str) -> str | None:
     return PurePosixPath(os.path.relpath(abs_path, root).replace(os.sep, "/")).as_posix()
 
 
-def decide(event: dict, project_dir: str) -> str | None:
-    """Return a block reason, or None to allow."""
+def decide(event: object, project_dir: str) -> str | None:
+    """Return a block reason, or None to allow. Malformed input is blocked."""
+    if not isinstance(event, dict):
+        return "guard_edits: hook input is not a JSON object; blocking to be safe."
     tool_input = event.get("tool_input") or {}
+    if not isinstance(tool_input, dict):
+        return "guard_edits: tool_input is not an object; blocking to be safe."
     file_path = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not file_path:
         return None
+    if not isinstance(file_path, str):
+        return "guard_edits: file path is not a string; blocking to be safe."
 
     agent = event.get("agent_type")
+    if agent is not None and not isinstance(agent, str):
+        return "guard_edits: agent_type is not a string; blocking to be safe."
     rel = relative_to_project(file_path, project_dir)
 
     if rel is None:
@@ -111,14 +119,15 @@ def decide(event: dict, project_dir: str) -> str | None:
 
 
 def main() -> int:
+    # Fail closed: Claude Code treats any exit code other than 2 as a non-blocking error.
     try:
         event = json.load(sys.stdin)
-    except json.JSONDecodeError as err:
-        print(f"guard_edits: could not parse hook input: {err}", file=sys.stderr)
-        return 2  # fail closed
-
-    project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or os.getcwd()
-    reason = decide(event, project_dir)
+        cwd = event.get("cwd") if isinstance(event, dict) else None
+        project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or cwd or os.getcwd()
+        reason = decide(event, project_dir)
+    except Exception as err:  # noqa: BLE001 - any failure must block, never allow
+        print(f"guard_edits: {type(err).__name__}: {err}; blocking to be safe.", file=sys.stderr)
+        return 2
     if reason:
         print(reason, file=sys.stderr)
         return 2

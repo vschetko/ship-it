@@ -43,10 +43,9 @@ func run(log *slog.Logger) error {
 		Addr:              addr,
 		Handler:           api,
 		ReadHeaderTimeout: 10 * time.Second,
-		// Request contexts stay alive past the signal: Shutdown closes WebSockets with
-		// 1001 "server updated" through RegisterOnShutdown instead of cutting them off.
+		// Request contexts stay alive past the signal, so WebSockets get a clean
+		// 1001 "server updated" close below instead of being cut off.
 	}
-	srv.RegisterOnShutdown(api.CloseWebSockets)
 
 	errc := make(chan error, 1)
 	go func() {
@@ -63,7 +62,10 @@ func run(log *slog.Logger) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	// Shutdown stops new connections but doesn't track WebSockets (hijacked). Close those
+	// synchronously afterwards, then wait for their handlers, all inside the timeout.
 	err := srv.Shutdown(shutdownCtx)
+	api.CloseWebSockets()
 	if werr := api.WaitWebSockets(shutdownCtx); werr != nil {
 		err = errors.Join(err, werr)
 	}

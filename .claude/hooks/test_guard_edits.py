@@ -92,6 +92,28 @@ class Misc(unittest.TestCase):
              "agent_type": "doc-keeper"}
         self.assertIsNotNone(decide(e, ROOT))
 
+    def test_malformed_input_is_blocked(self):
+        for event in [
+            ["not", "an", "object"],
+            {"tool_input": "nope"},
+            {"tool_input": {"file_path": [".env"]}, "agent_type": "doc-keeper"},
+            {"tool_input": {"file_path": "/repo/a.go"}, "agent_type": 7},
+        ]:
+            with self.subTest(event=event):
+                self.assertIsNotNone(decide(event, ROOT))
+
+    def test_main_fails_closed(self):
+        import io
+        import guard_edits
+        for raw in ["{not json", "[1, 2]", '{"tool_input": {"file_path": 5}}']:
+            with self.subTest(raw=raw):
+                old_in, old_err = sys.stdin, sys.stderr
+                sys.stdin, sys.stderr = io.StringIO(raw), io.StringIO()
+                try:
+                    self.assertEqual(guard_edits.main(), 2)
+                finally:
+                    sys.stdin, sys.stderr = old_in, old_err
+
     def test_unknown_agent_only_protected_rules(self):
         self.assertIsNone(decide(ev("/repo/server/main.go", "Explore"), ROOT))
 
