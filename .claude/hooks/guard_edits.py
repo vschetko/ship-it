@@ -84,44 +84,38 @@ def _relative(abs_path: str, roots: list[str]) -> str | None:
     return None
 
 
+def _under_ignoring_case(abs_path: str, roots: list[str]) -> bool:
+    folded = abs_path.casefold()
+    return any(folded == r.casefold() or folded.startswith(r.casefold() + os.sep) for r in roots)
+
+
 def _named(path: str) -> str:
     """The folder resolved through symlinks, the last name kept as written."""
     folder, name = os.path.split(path)
     return os.path.join(os.path.realpath(folder), name)
 
 
-def _under_root_ignoring_case(file_path: str, project_dir: str) -> bool:
-    roots = {os.path.normpath(os.path.abspath(project_dir)), os.path.realpath(project_dir)}
-    candidates = {os.path.normpath(file_path), os.path.realpath(file_path)}
-    for c in candidates:
-        for r in roots:
-            c_f, r_f = c.casefold(), r.casefold()
-            if c_f == r_f or c_f.startswith(r_f + os.sep):
-                return True
-    return False
+def path_views(file_path: str, project_dir: str) -> tuple[list[str], list[str]]:
+    """Every reasonable reading of the path (absolute), and every spelling of the root.
 
-
-def project_paths(file_path: str, project_dir: str) -> list[str | None]:
-    """Every reasonable reading of the path, each repo-relative or None outside the project.
-
+    Readings:
     - lexical: `..` collapsed as text, as Claude Code's tools resolve paths;
     - target: fully resolved by the kernel, so a harmless name can't reach a protected file
       (`x_test.go -> .kamal/secrets`);
     - named (both ways): the folder resolved, the file's own name kept, so a protected name
       stays protected when it is itself a symlink (`.env -> ~/secrets`), however the folder is
       spelled (aliases, `link/..`, trailing `/` or `/.`).
+    Roots: the project as Claude Code spells it and as the kernel resolves it (they differ
+    when the path has a symlink, e.g. macOS /tmp -> /private/tmp).
     """
     root = os.path.realpath(project_dir)
-    # The project as Claude Code spells it, and as the kernel resolves it (they differ when
-    # the path contains a symlink, e.g. macOS /tmp -> /private/tmp).
     roots = list(dict.fromkeys([os.path.normpath(os.path.abspath(project_dir)), root]))
     raw = file_path if os.path.isabs(file_path) else os.path.join(root, file_path)
     lexical = os.path.normpath(raw)
     stripped = raw
     while stripped.endswith((os.sep, os.sep + ".")) and len(stripped) > 1:
         stripped = stripped[:-1] if stripped.endswith(os.sep) else stripped[:-2]
-    views = [lexical, os.path.realpath(raw), _named(lexical), _named(stripped)]
-    return [_relative(v, roots) for v in views]
+    return [lexical, os.path.realpath(raw), _named(lexical), _named(stripped)], roots
 
 
 def decide(event: object, project_dir: str) -> str | None:
@@ -138,20 +132,23 @@ def decide(event: object, project_dir: str) -> str | None:
         return None
     if not isinstance(file_path, str):
         return "guard_edits: file path is not a string; blocking to be safe."
-
     agent = event.get("agent_type")
     if agent is not None and not isinstance(agent, str):
         return "guard_edits: agent_type is not a string; blocking to be safe."
-    views = project_paths(file_path, project_dir)
-    inside = [v for v in views if v is not None]
 
-    if not inside and _under_root_ignoring_case(file_path, project_dir):
-        # On case-insensitive filesystems (macOS, Windows, WSL /mnt/<drive>) this is the
-        # project; on Linux it is a different folder. Either way it's ambiguous: block.
-        return (
-            f"{file_path} matches the project folder only when letter case is ignored. "
-            "Use the project path exactly as spelled."
-        )
+    views, roots = path_views(file_path, project_dir)
+    rels = []
+    for view in views:
+        rel = _relative(view, roots)
+        if rel is None and _under_ignoring_case(view, roots):
+            # On case-insensitive filesystems (macOS, Windows, WSL /mnt/<drive>) this is the
+            # project; on Linux it is a different folder. Either way it's ambiguous: block.
+            return (
+                f"{file_path} reaches the project folder only when letter case is ignored. "
+                "Use the project path exactly as spelled."
+            )
+        rels.append(rel)
+    inside = [r for r in rels if r is not None]
 
     for rel in inside:
         if matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
@@ -160,7 +157,7 @@ def decide(event: object, project_dir: str) -> str | None:
                 "Only the owner edits it, by hand."
             )
 
-    if agent and len(inside) != len(views):
+    if agent and len(inside) != len(rels):
         return f"{agent} may only edit files inside the project; {file_path} leads outside it."
 
     if agent in ALLOWED:

@@ -207,6 +207,20 @@ class Misc(unittest.TestCase):
                 with self.subTest(agent=agent, path=path):
                     self.assertIsNotNone(decide(ev(path, agent), ROOT))
 
+    def test_case_variant_in_any_single_reading_is_blocked(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as base:
+            base = os.path.realpath(base)
+            root = os.path.join(base, "ship-it")
+            os.makedirs(os.path.join(root, "a", "b"))
+            os.symlink(os.path.join(root, "a", "b"), os.path.join(root, "x"))
+            # Lexically ../../SHIP-IT/... (outside, case-variant); the kernel reading is inside.
+            path = os.path.join(root, "x", "..", "..", "SHIP-IT", ".claude", "hooks", "g.py")
+            self.assertIsNotNone(decide(ev(path), root))
+
+    def test_relative_case_variant_is_blocked(self):
+        self.assertIsNotNone(decide(ev("../REPO/.env"), ROOT))
+
     def test_agent_allowed_through_project_alias(self):
         import tempfile
         with tempfile.TemporaryDirectory() as base:
