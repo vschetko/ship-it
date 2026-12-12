@@ -1,0 +1,30 @@
+# Glossary
+
+One meaning per word, shared by the owner, agents, code and UI. When a word's meaning
+changes, change it here first.
+
+| Term | Meaning |
+|---|---|
+| **Block** | One pipeline stage the player places: Lint, Unit tests, Integration tests, Build, Security scan, Canary deploy, Prod deploy. Has a duration, a runner cost and catch rates. |
+| **Pipeline** | The player's graph of blocks from the start (a commit) to Prod deploy. A block with several inputs waits for all of them. |
+| **Commit** | One simulated change entering the pipeline. It may carry one **bug**. |
+| **Bug type** | style, logic, integration, vulnerability, production-only. Each block catches certain types at certain rates. |
+| **Job** | One block processing one commit. It holds runners while it runs. |
+| **Runner** | One slot of capacity. A level gives a pool of N runners; a job waits in the queue while none are free. |
+| **Flaky job** | A job that fails at random. Its commit stays blocked until the player **retries** it, or is dropped after a timeout. |
+| **Incident** | Started when a bug reaches prod. Downtime accrues until the player **rolls back**, which reverts the latest deploy. |
+| **Build phase** | The player assembles the pipeline; the server validates it. |
+| **Run phase** | The simulation runs commits through the pipeline (60 s, or ~25 s in the tutorial). |
+| **Tick** | The simulation's unit of time: 100 ms of real time during live play. |
+| **Game minute** | What the UI shows: 1 real second = 1 game minute. A run is shown as 09:00–10:00. |
+| **Seed** | The number the simulation's random source starts from. A fixed seed per level per season. |
+| **Command** | A player action sent to the server (retry, rollback), applied at the next tick and recorded with it. |
+| **Command log** | The (tick, command) list of one run. Seed + command log reproduce the run. |
+| **Event** | Something the simulation emits (job started, bug caught, incident…). Sent to the client in the **envelope**. |
+| **Envelope** | Every WebSocket message: `{type, seq, tick, payload}`. |
+| **Run** | One play of one level, from start to results. Saved with seed, command log, score and engine version. |
+| **Level** | A scenario: Hello Prod (tutorial, unscored), Payments, Black Friday. Public YAML plus encrypted tuning. |
+| **Season** | (level version, engine version). The leaderboard is per season; any balance change starts a new one. |
+| **Engine version** | A number bumped whenever simulation behaviour changes. Golden-file changes need a bump. |
+| **Golden file** | The saved, known-good event log of a scenario. A test fails if output differs. |
+| **Slice** | One vertical piece of work: spec → tests → code → one PR. |
