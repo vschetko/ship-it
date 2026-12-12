@@ -149,6 +149,31 @@ class Misc(unittest.TestCase):
                     with self.subTest(name=name, agent=agent):
                         self.assertIsNotNone(decide(ev(os.path.join(root, name), agent), root))
 
+    def test_dotdot_after_symlinked_folder_is_resolved(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            deep = os.path.join(root, ".kamal", "secrets-dir", "deep")
+            os.makedirs(deep)
+            os.symlink(deep, os.path.join(root, "sub"))
+            path = os.path.join(root, "sub", "..", "x_test.go")
+            self.assertIsNotNone(decide(ev(path, "test-writer"), root))
+            self.assertIsNotNone(decide(ev("sub/../x_test.go", "test-writer"), root))
+
+    def test_project_reached_through_an_alias(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as other:
+            root = os.path.join(base, "ship-it")
+            os.makedirs(root)
+            outside = os.path.join(other, "ship-it.env")
+            open(outside, "w").close()
+            os.symlink(outside, os.path.join(root, ".env"))
+            alias = os.path.join(base, "alias")
+            os.symlink(root, alias)
+            self.assertIsNotNone(decide(ev(os.path.join(alias, ".env")), root))
+            # A normal file through the alias is still fine for the main session.
+            open(os.path.join(root, "main.go"), "w").close()
+            self.assertIsNone(decide(ev(os.path.join(alias, "main.go")), root))
+
     def test_symlink_out_of_project_is_blocked_for_agents(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:

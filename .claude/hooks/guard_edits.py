@@ -76,23 +76,23 @@ def _relative(abs_path: str, root: str) -> str | None:
 
 
 def project_paths(file_path: str, project_dir: str) -> tuple[str | None, str | None]:
-    """The file's repo-relative path as written and as resolved through symlinks; None
-    where it lies outside the project. Both are checked: a protected name must stay
-    protected when it is a symlink (`.env -> ~/secrets`), and a harmless name must not
-    reach a protected target (`x_test.go -> .kamal/secrets`)."""
+    """Two repo-relative views of the file, each None where it lies outside the project:
+
+    - named: the folder resolved through symlinks and `..`, with the file's own name kept.
+      A protected name stays protected when it is itself a symlink (`.env -> ~/secrets`),
+      however the folder is spelled (aliases, `link/..`).
+    - target: the fully resolved path, so a harmless name can't reach a protected file
+      (`x_test.go -> .kamal/secrets`).
+    """
     root = os.path.realpath(project_dir)
-    if not os.path.isabs(file_path):
-        literal = os.path.normpath(os.path.join(root, file_path))
+    raw = file_path if os.path.isabs(file_path) else os.path.join(root, file_path)
+    target = os.path.realpath(raw)
+    folder, name = os.path.split(raw)
+    if name in ("", ".", ".."):
+        named = target
     else:
-        # An absolute path may spell the project root through a symlink: map it onto root.
-        literal_root = os.path.normpath(project_dir)
-        normalized = os.path.normpath(file_path)
-        if normalized == literal_root or normalized.startswith(literal_root + os.sep):
-            literal = os.path.join(root, os.path.relpath(normalized, literal_root))
-        else:
-            literal = normalized
-    resolved = os.path.realpath(literal)
-    return _relative(literal, root), _relative(resolved, root)
+        named = os.path.join(os.path.realpath(folder), name)
+    return _relative(named, root), _relative(target, root)
 
 
 def decide(event: object, project_dir: str) -> str | None:
@@ -113,23 +113,23 @@ def decide(event: object, project_dir: str) -> str | None:
     agent = event.get("agent_type")
     if agent is not None and not isinstance(agent, str):
         return "guard_edits: agent_type is not a string; blocking to be safe."
-    literal, resolved = project_paths(file_path, project_dir)
+    named, target = project_paths(file_path, project_dir)
 
-    for rel in (literal, resolved):
+    for rel in (named, target):
         if rel is not None and matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
             return (
                 f"{rel} is protected (secrets, encrypted levels or agent guardrails). "
                 "Only the owner edits it, by hand."
             )
 
-    if agent and (literal is None or resolved is None):
+    if agent and (named is None or target is None):
         return f"{agent} may only edit files inside the project; {file_path} leads outside it."
 
     if agent in ALLOWED:
         allowed = ALLOWED[agent]
         if not allowed:
-            return f"{agent} is read-only and cannot edit {literal}. Report the change instead."
-        for rel in (literal, resolved):
+            return f"{agent} is read-only and cannot edit {named}. Report the change instead."
+        for rel in (named, target):
             if not matches(rel, allowed):
                 return (
                     f"{agent} may edit only {', '.join(allowed)}; {rel} is outside that. "
