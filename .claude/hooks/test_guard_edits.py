@@ -1,0 +1,100 @@
+"""Tests for guard_edits.py. Run: python3 .claude/hooks/test_guard_edits.py"""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(__file__))
+from guard_edits import decide  # noqa: E402
+
+ROOT = "/repo"
+
+
+def ev(path, agent=None, tool="Edit"):
+    e = {"tool_name": tool, "tool_input": {"file_path": path}}
+    if agent:
+        e["agent_type"] = agent
+    return e
+
+
+class Protected(unittest.TestCase):
+    def test_blocks_everyone(self):
+        for path in [
+            "/repo/levels/payments.enc.yaml",
+            "/repo/.env",
+            "/repo/web/.env.local",
+            "/repo/.kamal/secrets",
+            "/repo/.claude/hooks/guard_edits.py",
+            "/repo/.claude/agents/test-writer.md",
+            "/repo/.claude/settings.json",
+        ]:
+            for agent in [None, "test-writer", "doc-keeper"]:
+                with self.subTest(path=path, agent=agent):
+                    self.assertIsNotNone(decide(ev(path, agent), ROOT))
+
+    def test_env_example_allowed_for_main_session(self):
+        self.assertIsNone(decide(ev("/repo/.env.example"), ROOT))
+
+
+class MainSession(unittest.TestCase):
+    def test_free_outside_protected(self):
+        self.assertIsNone(decide(ev("/repo/server/internal/sim/engine.go"), ROOT))
+
+    def test_outside_project_allowed(self):
+        self.assertIsNone(decide(ev("/tmp/scratch.txt"), ROOT))
+
+
+class TestWriter(unittest.TestCase):
+    def test_allowed(self):
+        for path in [
+            "/repo/server/internal/sim/engine_test.go",
+            "/repo/server/internal/sim/testdata/payments.golden",
+            "/repo/web/src/editor/Graph.test.tsx",
+            "/repo/web/e2e/tutorial.spec.ts",
+        ]:
+            with self.subTest(path=path):
+                self.assertIsNone(decide(ev(path, "test-writer"), ROOT))
+
+    def test_blocked(self):
+        for path in [
+            "/repo/server/internal/sim/engine.go",
+            "/repo/web/src/editor/Graph.tsx",
+            "/repo/docs/specs/sim.md",
+            "/tmp/x_test.go",
+        ]:
+            with self.subTest(path=path):
+                self.assertIsNotNone(decide(ev(path, "test-writer"), ROOT))
+
+
+class DocKeeper(unittest.TestCase):
+    def test_two_log_files_only(self):
+        self.assertIsNone(decide(ev("/repo/docs/pr-log.md", "doc-keeper"), ROOT))
+        self.assertIsNone(decide(ev("/repo/docs/decisions-log.md", "doc-keeper"), ROOT))
+        self.assertIsNotNone(decide(ev("/repo/docs/adr/0001-x.md", "doc-keeper"), ROOT))
+        self.assertIsNotNone(decide(ev("/repo/AGENTS.md", "doc-keeper"), ROOT))
+        self.assertIsNotNone(decide(ev("/repo/server/main.go", "doc-keeper"), ROOT))
+
+
+class ReadOnly(unittest.TestCase):
+    def test_auditor_cannot_edit(self):
+        self.assertIsNotNone(decide(ev("/repo/docs/x.md", "sim-auditor", "Write"), ROOT))
+
+
+class Misc(unittest.TestCase):
+    def test_relative_path_resolved_against_project(self):
+        self.assertIsNotNone(decide(ev("server/main.go", "doc-keeper"), ROOT))
+
+    def test_traversal_out_of_project(self):
+        self.assertIsNotNone(decide(ev("/repo/docs/../../etc/passwd", "doc-keeper"), ROOT))
+
+    def test_notebook_path(self):
+        e = {"tool_name": "NotebookEdit", "tool_input": {"notebook_path": "/repo/a.ipynb"},
+             "agent_type": "doc-keeper"}
+        self.assertIsNotNone(decide(e, ROOT))
+
+    def test_unknown_agent_only_protected_rules(self):
+        self.assertIsNone(decide(ev("/repo/server/main.go", "Explore"), ROOT))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""PreToolUse guard for file edits (ADR 0003).
+
+Runs before every Edit / Write / NotebookEdit call, in the main session and in subagents.
+
+1. Protected files: nobody edits them through these tools (secrets, encrypted levels, the
+   guardrails themselves).
+2. Per-agent allowlists: a subagent listed in ALLOWED may edit only matching paths.
+   Read-only agents get an empty list.
+
+Exit code 0 allows the call; exit code 2 blocks it, and stderr is shown to the agent as the
+reason. The hook receives JSON on stdin; `agent_type` is present when a subagent makes the call.
+
+Known limit: this guards the editing tools only. An agent with Bash can still write files
+through the shell. The slice steps catch that with a `git status` check after each agent runs
+(ADR 0003).
+"""
+
+import fnmatch
+import json
+import os
+import sys
+from pathlib import PurePosixPath
+
+# fnmatch's "*" also matches "/", so "*_test.go" matches at any depth.
+PROTECTED = [
+    "*.enc.yaml",
+    ".sops.yaml",
+    ".env",
+    ".env.*",
+    "*/.env",
+    "*/.env.*",
+    ".kamal/secrets*",
+    "*.agekey",
+    "*age-key*",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".claude/hooks/*",
+    ".claude/agents/*",
+]
+
+# Files matching PROTECTED that are nevertheless safe to edit.
+PROTECTED_EXCEPTIONS = [
+    ".env.example",
+    "*/.env.example",
+]
+
+ALLOWED = {
+    "test-writer": [
+        "*_test.go",
+        "*/testdata/*",
+        "testdata/*",
+        "web/*.test.ts",
+        "web/*.test.tsx",
+        "web/e2e/*",
+    ],
+    "doc-keeper": [
+        "docs/pr-log.md",
+        "docs/decisions-log.md",
+    ],
+    "sim-auditor": [],
+    "balance-analyst": [],
+}
+
+
+def matches(path: str, patterns: list[str]) -> bool:
+    return any(fnmatch.fnmatch(path, p) for p in patterns)
+
+
+def relative_to_project(file_path: str, project_dir: str) -> str | None:
+    """Repo-relative POSIX path, or None if the file is outside the project."""
+    abs_path = os.path.normpath(os.path.join(project_dir, file_path))
+    root = os.path.normpath(project_dir)
+    if abs_path != root and not abs_path.startswith(root + os.sep):
+        return None
+    return PurePosixPath(os.path.relpath(abs_path, root).replace(os.sep, "/")).as_posix()
+
+
+def decide(event: dict, project_dir: str) -> str | None:
+    """Return a block reason, or None to allow."""
+    tool_input = event.get("tool_input") or {}
+    file_path = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if not file_path:
+        return None
+
+    agent = event.get("agent_type")
+    rel = relative_to_project(file_path, project_dir)
+
+    if rel is None:
+        if agent:
+            return f"{agent} may only edit files inside the project; {file_path} is outside it."
+        return None
+
+    if matches(rel, PROTECTED) and not matches(rel, PROTECTED_EXCEPTIONS):
+        return (
+            f"{rel} is protected (secrets, encrypted levels or agent guardrails). "
+            "Only the owner edits it, by hand."
+        )
+
+    if agent in ALLOWED:
+        allowed = ALLOWED[agent]
+        if not allowed:
+            return f"{agent} is read-only and cannot edit {rel}. Report the change instead."
+        if not matches(rel, allowed):
+            return (
+                f"{agent} may edit only {', '.join(allowed)}; {rel} is outside that. "
+                "Put the needed change in your report instead."
+            )
+
+    return None
+
+
+def main() -> int:
+    try:
+        event = json.load(sys.stdin)
+    except json.JSONDecodeError as err:
+        print(f"guard_edits: could not parse hook input: {err}", file=sys.stderr)
+        return 2  # fail closed
+
+    project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or os.getcwd()
+    reason = decide(event, project_dir)
+    if reason:
+        print(reason, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
