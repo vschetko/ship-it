@@ -1,13 +1,17 @@
 name: Deploy
 
-# Started by hand (ADR 0002, Q41). Before launch this may also run on every merge to main,
-# but only once the first manual deploy has worked. After launch it stays manual and must
-# refuse while games run (activeGames from /up), which comes with the game slices.
+# Runs on every merge to main until launch, and can be started by hand (ADR 0002, Q41).
+# Turned on once the first manual deploy had worked (2026-12-23, owner). A merge to main has
+# already passed CI: the main ruleset requires the server, web, image and agents checks.
+# At launch, remove the push trigger: deploys become manual and must refuse while games run
+# (activeGames from /up), which comes with the game slices.
 #
 # Modelled on cv-app's Deploy workflow: secrets come from the "production" Environment
 # (main only), and actions are pinned to full commit SHAs.
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
