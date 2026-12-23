@@ -1,0 +1,112 @@
+# Ship It! — decisions log
+
+Decisions from the grilling session of 2026-12-12, in the order they were made. "Q" numbers
+match the session. Where a later decision changed an earlier one, the row says so.
+
+## Framing
+
+| Q | Decision | Why |
+|---|---|---|
+| 1 | "AI-first" means **agents build it**. No LLM in the game in v1 | An LLM at runtime would break determinism and cost money for every visitor |
+| 2 | CV claim: owner designs, agents implement, owner can explain and defend every line | Interviewers discount "AI wrote it"; the simulation core gets the closest review |
+| 3 | Solo, 2 weeks full-time at most | — |
+| 4 | Main audience: the hiring engineer | Recruiters forward links; engineers decide |
+
+## Scope and process
+
+| Q | Decision | Why |
+|---|---|---|
+| 5 | **Hybrid-lite**: build phase + run phase, 2 actions (retry, rollback), 3 levels | Full hybrid doesn't fit in 80 hours; the engine is ready for more events later |
+| 6 | Public repo from day 1; one PR per slice, recording where the owner stepped in | The history is a main exhibit |
+| 7 | Artifacts: `AGENTS.md`, specs, ADRs, a "how it was built" retrospective including agent failures | Makes the AI-first claim checkable; the failures are the most believable part |
+| 8 | Claude Code in one session until the contract is set, then parallel worktrees | Agents working in parallel drift apart before the contract exists |
+| 9 | Cut: Rails, Redis/NATS, Prometheus, OTel, testcontainers, Framer Motion, Cloudflare Pages | Timebox; Prometheus is the first stretch goal |
+
+## Game rules and protocol
+
+| Q | Decision | Why |
+|---|---|---|
+| 10 | The 5 minutes is the whole play-through. Run length is **set per level** (changed by Q34) | The tagline and the round length contradicted each other |
+| 11 | WebSocket types: Go structs → TypeScript via `tygo`. Envelope `{type, seq, tick, payload}` | One generator, no drift |
+| 12 | Score = deploys − bug and downtime penalties; stars; DORA metrics as the explanation; one global board | Simple and explainable |
+| 13 | The server re-simulates finished runs. **Reframed by Q42** as a determinism check in production, not anti-cheat | The server is authoritative, so the live score is already trusted |
+| 14 | Landing page = a recorded bot run, labelled as such | No server cost; reuses the replay format |
+| 15 | Deploy a walking skeleton on day 1; days 12–14 are an untouchable buffer | Ship every day |
+
+## Architecture and level design
+
+| Q | Decision | Why |
+|---|---|---|
+| 16 | **Option B**: deterministic single-threaded core, concurrency in the server around it | ADR 0001 |
+| 17 | 5 bug types, each caught by specific blocks | Gives the puzzle real choices and precise hints |
+| 18 | Levels: Hello Prod, Payments, Black Friday | — |
+| 19 | Validator on the server only, about 300 ms after edits stop; errors pinned to a block or connection. Budget rule replaced by Q33 | Rules can't drift between client and server |
+| 20 | v1 desktop-only play; mobile is v2 | A graph editor on a phone is a polish trap |
+| 21 | Disconnect pauses the game; resume within 30 s from the last `seq` | Trivial with a virtual clock |
+| 22 | Nicknames 3–16 characters, banned-word list, rate limits | — |
+| 23 | Leaderboard deletes by SQL; a token-protected admin endpoint is a stretch goal | — |
+| 24 | Mobile v1 = viewable only (replay, leaderboard, "Play on a desktop") | 0.5 day vs 2.5–3 days for a playable version |
+| 25 | Levels: public YAML + **SOPS/age-encrypted tuning** + made-up sample levels | No spoilers in a public repo; the database option has no version history or review |
+| 26 | Owner review required for: sim, contract, migrations, CI/deploy, golden files. Agents never touch secrets | — |
+| 27 | Update the docs before code; move them into the repo on day 1 | Plans agreed in chat must leave the chat |
+
+## Hosting
+
+| Q | Decision | Why |
+|---|---|---|
+| 28 | Host on the cv-app VPS as its own Kamal service, `shipit.shchetkov.dev` | ADR 0002; cv-app ADR 0001 already plans for this |
+| 29 | MIT licence | — |
+| 30 | Keep Postgres, with scheduled backups to R2 | Job-market signal; cv-app ADR 0004 lets services choose their own database |
+| 31 | ~~Drain live games on deploy~~ **Replaced by Q41** | Relied on undocumented kamal-proxy behaviour |
+
+## Review round (consistency check)
+
+| Q | Decision | Why |
+|---|---|---|
+| 32 | **1 real second = 1 game minute**; the round shows as 09:00–10:00 | The block numbers didn't fit a 60-second run |
+| 33 | **Runners = slots in use at the same time**; no static budget check | "Runner" meant two different things |
+| 34 | Tutorial unscored with a ~25 s run; leaderboard = Payments + Black Friday | The tutorial couldn't fit in 60 s, and skipping it cost points |
+| 35 | ~~Games survive deploys by re-simulation from the log~~ **Rejected** | Deploys happen when activity is minimal; not worth half a day |
+| 36 | Fixed seed per level per season; best result counts; new season on any balance change | Fair conditions |
+| 37 | Small "Under the hood" panel in v1 | About 3 hours; strong for the engineer audience |
+| 38 | Server-side Sentry plus `/up` | Same as cv-app; feeds cv-app's services board |
+| 39 | No staging in v1 | Memory on a server with no swap |
+| 40 | Revised day plan (see ship-it-game.md) | It had no slot for several tasks |
+| 41 | Deploys automatic until launch; manual after launch, refused while games run unless forced; clean "server updated" message on shutdown | Follows from rejecting Q35 |
+| 42 | The worker pool re-simulates every finished run as a **determinism check in production**; a mismatch alerts Sentry and becomes a golden test | Gives the pool a real job |
+| 43 | When a round ends, the game saves the run to Postgres; the nickname submit attaches to a stored run | Works on any container |
+
+## How agents build it
+
+| Q | Decision | Why |
+|---|---|---|
+| 44 | Agents: `test-writer`, `sim-auditor`, `doc-keeper` from day 1; `balance-analyst` on day 9. Reviewing, exploring and building use the `code-review` skill, the built-in Explore agent, per-folder `CLAUDE.md` files and main sessions | An agent earns a definition only for different permissions, a different model, or an independent context |
+| 45 | One shared `PreToolUse` hook for path rules and protected files; a CI check on agent setting names; a dry run of each agent on day 1 | Claude Code ignores misspelled agent fields without any error |
+| 46 | ADR 0003 written now; the agent files are created on day 1 in the repo. Also added: tests first plus a reviewer on every PR, `GLOSSARY.md`, a per-PR log | ADR 0003 |
+
+## Fixes folded in without a separate question
+
+- Rate limits read `CF-Connecting-IP`. IPs are never stored.
+- One `bot` package drives both `cmd/balance` and the landing replay.
+- Graph meaning: a block waits for all its inputs; a bug is caught if any branch catches it; "before" means on every path.
+- Bug-in-prod model, rollback, flaky jobs, and canary that catches but doesn't also limit damage (see ship-it-game.md).
+- Balance acceptance: a bare minimum pipeline must score below a reasonable one.
+- Public vs hidden level fields; sample levels when there's no key; CI checks the real levels.
+- Integer-only simulation maths; own range maths on the PCG output; Go toolchain pinned.
+- Golden-file changes require an `engine_version` bump.
+- Backups via a scheduled accessory container, not GitHub's scheduled workflows.
+- Review zones enforced by a PR checklist, since a solo owner can't approve their own PRs.
+- Frontend event-source interface (live or recorded).
+- WebSocket `Origin` check; a separate secret for signing the guest cookie.
+- Tick = 100 ms; commands take effect at the next tick.
+
+## Day-1 checks
+
+| Check | Result |
+|---|---|
+| `tygo` and typed message unions | **Done (2026-12-13).** Generics work (`Envelope<T>`), but `MessageType` comes out as plain `string`, so TypeScript can't narrow on `type`. Fallback in use: one hand-written line per message in `web/src/protocol/messages.ts`. |
+| `depguard` rules for `internal/sim` | **Done.** Prefix matching meant `math` blocked `math/rand/v2`; fixed with exact matches (`math$`, `math/rand$`). No linter reports `go` statements or floats, so a day-2 AST test checks those (ADR 0001 corrected). |
+| Shutdown in the real container | **Done.** `docker stop` → client got `1001 "server updated"`, and the container stopped in about 0.4 s. |
+| kamal-proxy and WebSockets | Open: needs the first deploy. If WebSockets get cut at 30 s, raise `response_timeout` in `config/deploy.yml`. |
+| Cloudflare's WebSocket idle timeout | Open: needs the first deploy. The 30 s ping covers the reported ~100 s either way. |
+| Agents and the hook in a live session | Open: dry runs in a new session started in the repo, after merge (ADR 0003). |

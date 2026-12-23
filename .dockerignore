@@ -1,0 +1,10 @@
+.git
+.github
+.claude
+docs
+**/node_modules
+web/dist
+**/*.tsbuildinfo
+.env
+.env.*
+.kamal

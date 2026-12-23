@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs Kamal with .env loaded (DEPLOY_HOST), like cv-app's bin/kamal.
+# CI passes the same variables as secrets instead.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ -f "$root/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$root/.env"
+  set +a
+fi
+cd "$root"
+exec kamal "$@"

@@ -1,0 +1,48 @@
+version: "2"
+
+linters:
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - forbidigo
+    - misspell
+    - noctx
+    - revive
+    - unconvert
+  settings:
+    # Determinism rules for the simulation core (ADR 0001). Imports are checked here;
+    # `go` statements and float types are checked by an AST test in internal/sim (day 2),
+    # because no linter reports them.
+    depguard:
+      rules:
+        sim-core:
+          files:
+            - "**/internal/sim/**"
+          deny:
+            - pkg: "time"
+              desc: "sim time is an integer Tick (ADR 0001)"
+            - pkg: "sync"
+              desc: "the sim core is single-threaded (ADR 0001)"
+            - pkg: "math/rand$"
+              desc: "use the injected *rand.PCG from math/rand/v2 (ADR 0001)"
+            - pkg: "crypto/rand"
+              desc: "use the injected *rand.PCG (ADR 0001)"
+            - pkg: "os"
+              desc: "the sim core does no I/O (ADR 0001)"
+            - pkg: "net"
+              desc: "the sim core does no I/O (ADR 0001)"
+            - pkg: "log"
+              desc: "the sim core returns events instead of logging (ADR 0001)"
+            - pkg: "math$"
+              desc: "integer maths only; math is float-oriented (ADR 0001)"
+    forbidigo:
+      forbid:
+        # Package-level functions of math/rand/v2 use a global, unseeded source.
+        - pattern: '^rand\.(Int|IntN|Int32|Int32N|Int64|Int64N|Uint32|Uint32N|Uint64|Uint64N|UintN|N|Float32|Float64|Perm|Shuffle|ExpFloat64|NormFloat64)$'
+          msg: "use the game's injected *rand.PCG (ADR 0001)"
+      analyze-types: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [forbidigo, noctx]
