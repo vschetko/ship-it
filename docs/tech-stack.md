@@ -90,7 +90,7 @@ while games are running unless forced (ADR 0002).
 
 ```
 /api          openapi.yaml               ← the REST contract
-/server       Go: cmd/server, cmd/balance, internal/{sim,bot,game,ws,http,store}
+/server       Go: cmd/server, cmd/balance, internal/{sim,simrules,bot,game,ws,http,store}
 /web          React + TS
 /levels       public YAML, *.enc.yaml (SOPS), samples/
 Dockerfile    multi-stage: web build → Go build with web embedded → distroless
@@ -98,8 +98,9 @@ compose.yaml  local run
 config/       deploy.yml (Kamal)
 .kamal/       secrets (references only)
 bin/kamal     runs Kamal with .env loaded
+bin/check     every CI check, locally (spec 0002)
 /docs         architecture.md, adr/, specs/, how-it-was-built.md, decisions-log.md
-/.claude      agents/ (test-writer, sim-auditor, doc-keeper, balance-analyst), settings.json + hooks/
+/.claude      agents/ (test-writer, sim-auditor, doc-keeper, balance-analyst), skills/ (pinned copies), settings.json + hooks/
 AGENTS.md     agent rules (CLAUDE.md points here; /server and /web have their own CLAUDE.md)
 GLOSSARY.md   shared vocabulary
 LICENSE       MIT

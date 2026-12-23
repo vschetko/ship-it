@@ -100,6 +100,15 @@ match the session. Where a later decision changed an earlier one, the row says s
 - WebSocket `Origin` check; a separate secret for signing the guest cookie.
 - Tick = 100 ms; commands take effect at the next tick.
 
+## Day 1 build decisions (PR #1)
+
+| Decision | Why |
+|---|---|
+| Shutdown has an 8 s budget inside Kamal's 10 s: close WebSockets with `1001 "server updated"` alongside `srv.Shutdown` (3 s limit), refuse new `/ws` with 503 once closing, count handlers from before the upgrade; if the budget runs out, warn and exit 0 and let the OS close the socket. Spec item 6 clarified. [PR #1](https://github.com/vschetko/ship-it/pull/1) | The library can't interrupt a close in progress (up to 10 s), and `Shutdown` doesn't wait for a goroutine closing sockets |
+| The edit-guard hook blocks on any error or malformed input, and runs every check against four readings of the path. Its stated threat model: a guard against accidental edits, not a security boundary. [PR #1](https://github.com/vschetko/ship-it/pull/1) | Patching path edge cases one by one (symlinks, `..`, aliases, letter case) kept opening the next one |
+| Each WebSocket message gets one hand-written line in `web/src/protocol/messages.ts` next to the `tygo` output. [PR #1](https://github.com/vschetko/ship-it/pull/1) | `tygo` emits `MessageType` as plain `string`, so TypeScript can't narrow on `type` |
+| The Deploy workflow is manual and needs a `production` Environment that doesn't exist yet. [PR #1](https://github.com/vschetko/ship-it/pull/1) | Nothing is deployed until the owner does the pre-deploy steps (tunnel route, Environment secrets, a check that a second Kamal service doesn't restart the shared kamal-proxy) |
+
 ## Day-1 checks
 
 | Check | Result |
@@ -107,6 +116,6 @@ match the session. Where a later decision changed an earlier one, the row says s
 | `tygo` and typed message unions | **Done (2026-12-13).** Generics work (`Envelope<T>`), but `MessageType` comes out as plain `string`, so TypeScript can't narrow on `type`. Fallback in use: one hand-written line per message in `web/src/protocol/messages.ts`. |
 | `depguard` rules for `internal/sim` | **Done.** Prefix matching meant `math` blocked `math/rand/v2`; fixed with exact matches (`math$`, `math/rand$`). No linter reports `go` statements or floats, so a day-2 AST test checks those (ADR 0001 corrected). |
 | Shutdown in the real container | **Done.** `docker stop` → client got `1001 "server updated"`, and the container stopped in about 0.4 s. |
-| kamal-proxy and WebSockets | Open: needs the first deploy. If WebSockets get cut at 30 s, raise `response_timeout` in `config/deploy.yml`. |
-| Cloudflare's WebSocket idle timeout | Open: needs the first deploy. The 30 s ping covers the reported ~100 s either way. |
-| Agents and the hook in a live session | Open: dry runs in a new session started in the repo, after merge (ADR 0003). |
+| kamal-proxy and WebSockets | **Done (2026-12-23, spec 0002).** A WebSocket through Cloudflare, the tunnel and kamal-proxy stayed open through 150 s idle with `response_timeout: 30`, still echoed (`seq` 2) afterwards, then closed normally with `1000`. A foreign `Origin` got `403`. `response_timeout` needs no change. |
+| Cloudflare's WebSocket idle timeout | **Done (2026-12-23, spec 0002).** The same connection held through Cloudflare for 150 s with no game messages, longer than the reported ~100 s, with the server's 30 s ping in place. Nothing to change. |
+| Agents and the hook in a live session | **Done (2026-12-23, spec 0002 item 16).** In a session started in the repo: `test-writer` on a throwaway spec wrote one red test file only, and `git status` showed only that test path; `sim-auditor` on a throwaway diff found the planted violation (map order leaking into a returned slice, which lint and `simrules` miss) and returned FAIL; `doc-keeper` wrote the first `docs/pr-log.md` entry (PR #1), touching only its two log files. The hook blocked a main-session `Write` to `levels/dryrun.enc.yaml` (protected). Lessons: run agents one at a time, because `sim-auditor` saw `doc-keeper`'s parallel edits in its own `git status` check and rightly flagged them; `test-writer` ran without error while its skill `mattpocock-skills:tdd` was not installed, so a missing skill fails silently (item 2's check). |

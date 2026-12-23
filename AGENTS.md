@@ -16,6 +16,16 @@ agents write the code, and the owner decides and reviews.
 | Go conventions | `server/CLAUDE.md` |
 | Frontend conventions | `web/CLAUDE.md` |
 
+## Prerequisites
+
+- Go per `server/go.mod` (the toolchain is pinned there);
+- Node 24 (`.node-version`, as in CI);
+- Python 3.10 or newer (the edit-guard hook and `scripts/`);
+- Docker;
+- `golangci-lint` and `tygo` at the versions pinned in `.github/workflows/ci.yml`.
+
+`bin/check` checks these versions first and says what to install.
+
 ## How work flows
 
 Every slice follows ADR 0003:
@@ -23,7 +33,7 @@ Every slice follows ADR 0003:
 2. approved spec;
 3. **red** tests first (`test-writer`);
 4. implement;
-5. self-check until green;
+5. self-check until green (`bin/check`; `bin/check --fast` in quick loops);
 6. review (`code-review` skill, plus `sim-auditor` for simulation changes);
 7. owner review;
 8. merge;
@@ -36,17 +46,24 @@ Every slice follows ADR 0003:
 - After any subagent runs, check `git status --short`: it must show only the paths that
   agent may change.
 
+### Commit trailers
+
+So "agent-written vs rewritten" is countable from `git log` for the retrospective:
+- `Agent: <test-writer|sim-auditor|doc-keeper|main-session>` on every agent-made commit;
+- `Owner-edited: yes` when the owner changed the agent's work before committing.
+
 ## Commands
 
 | Task | Command |
 |---|---|
+| **Every CI check, in CI's order** | `bin/check` (`--fast`: no web build, no race detector) |
 | Go tests | `cd server && go test -race ./...` |
 | Go lint | `cd server && golangci-lint run` |
 | Determinism test | `cd server && go test ./internal/sim/ -run Determinism` (from day 2) |
 | Regenerate protocol types | `cd server && tygo generate` |
 | Web checks | `cd web && npm run lint && npm run typecheck && npm test && npm run build` |
 | Everything locally | `docker compose up --build` → http://localhost:8080 |
-| Agent guardrail tests | `python3 .claude/hooks/test_guard_edits.py && python3 scripts/check_agent_frontmatter.py` |
+| Agent guardrail tests | `python3 .claude/hooks/test_guard_edits.py && python3 -m unittest discover -s scripts -p 'test_*.py' && python3 scripts/check_agent_frontmatter.py && python3 scripts/check_settings_guards.py` |
 
 ## Simulation core rules (`server/internal/sim`)
 
@@ -59,12 +76,13 @@ byte, on any machine (ADR 0001). Inside `internal/sim`:
 - the core only computes: it returns events and does no I/O, logging, goroutines, channels or `sync`;
 - changing a golden file needs an `engine_version` bump and a reason in the PR.
 
-Lint (`depguard`, `forbidigo`) and the determinism test enforce these rules.
+Lint (`depguard`, `forbidigo`), the AST test in `server/internal/simrules` (no `go`
+statements, floats, channels or `select`) and the determinism test enforce these rules.
 
 ## Needs the owner's review
 
 Changes to:
-- `server/internal/sim`
+- `server/internal/sim` and `server/internal/simrules` (the AST test that polices it)
 - `api/openapi.yaml` and `server/internal/protocol`
 - migrations
 - `.github/`, `config/deploy.yml`, `Dockerfile`
@@ -79,3 +97,14 @@ Tick them on the PR checklist.
 - `.claude/agents/`, `.claude/hooks/` and `.claude/settings.json`. The owner changes the
   guardrails by hand.
 - Merging, deploying, and pushing to `main`. These belong to the owner.
+
+These hold in several layers, none of them enough alone:
+1. the edit-guard hook (`.claude/hooks/guard_edits.py`) blocks edits to protected paths
+   and keeps each agent to its own paths; it fails closed;
+2. `permissions.deny` in `.claude/settings.json` blocks reading secrets, pushing to
+   `main`, force pushes, `gh pr merge`, `gh workflow run` and `kamal` (CI checks the rules
+   are there: `scripts/check_settings_guards.py`);
+3. the `git status --short` check after each subagent catches what slips past the hook
+   through the shell;
+4. the ruleset on `main` refuses any change that isn't a pull request with green checks,
+   with no bypass, not even the owner's.

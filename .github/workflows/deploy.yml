@@ -65,13 +65,24 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: kamal deploy --version "${GITHUB_SHA::12}"
 
-      - name: Check the live health endpoint
+      # Not through Cloudflare: its Bot Fight Mode answers 403 to GitHub's runners and allows
+      # no exceptions on the free plan (spec 0002 item 15). So this asks kamal-proxy
+      # directly, from the server, over the SSH key and pinned host key loaded above. An
+      # external uptime monitor checks the public URL through Cloudflare and the tunnel.
+      - name: Check /up through kamal-proxy over SSH (not Cloudflare, spec 0002 item 15)
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
+          want="\"version\":\"${GITHUB_SHA::12}\""
+          # On the server: kamal-proxy's address on the kamal network, then /up with the
+          # app's hostname so kamal-proxy routes it to Ship It!.
+          check='ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"kamal\").IPAddress}}" kamal-proxy) &&
+            curl -fsS --max-time 5 -H "Host: shipit.shchetkov.dev" "http://$ip/up"'
           for _ in $(seq 1 10); do
-            if curl -fsS https://shipit.shchetkov.dev/up | grep -q "\"version\":\"${GITHUB_SHA::12}\""; then
+            if ssh -o BatchMode=yes "root@$DEPLOY_HOST" "$check" | grep -qF "$want"; then
               exit 0
             fi
             sleep 3
           done
-          echo "::error::https://shipit.shchetkov.dev/up doesn't report version ${GITHUB_SHA::12}."
+          echo "::error::/up through kamal-proxy doesn't report version ${GITHUB_SHA::12}."
           exit 1

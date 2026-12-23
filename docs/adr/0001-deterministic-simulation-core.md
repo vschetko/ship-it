@@ -206,8 +206,9 @@ bounded worker pool for re-running submitted runs.
      `math/rand` functions;
    - `forbidigo`: forbid the package-level `math/rand/v2` functions such as `rand.IntN`,
      which use a global unseeded source.
-   - **Corrected on day 1:** no linter reports `go` statements or float types. An AST test in
-     `internal/sim` (day 2) checks for both. Also, `depguard` matches package paths by
+   - **Corrected on day 1:** no linter reports `go` statements or float types. An AST test
+     checks for both, and for channels and `select`. **Placed by spec 0002 (item 17):** in
+     its own package, `internal/simrules`, so a change to the core can't weaken its checks. Also, `depguard` matches package paths by
      prefix, so `math` and `math/rand` are denied as exact matches (`math$`, `math/rand$`),
      to keep `math/rand/v2` allowed. Checked with a probe file on day 1 (`server/.golangci.yml`).
 3. **Determinism test in CI:** for N seeds (say 500) × a few scripted command logs, run

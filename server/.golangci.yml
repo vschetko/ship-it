@@ -12,8 +12,8 @@ linters:
     - unconvert
   settings:
     # Determinism rules for the simulation core (ADR 0001). Imports are checked here;
-    # `go` statements and float types are checked by an AST test in internal/sim (day 2),
-    # because no linter reports them.
+    # `go` statements, floats, channels and `select` are checked by the AST test in
+    # internal/simrules (spec 0002 item 17), because no linter reports them.
     depguard:
       rules:
         sim-core:
