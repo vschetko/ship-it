@@ -87,9 +87,9 @@ type incident struct {
 	resolvedAt Tick
 }
 
-// scheduled is something due at a tick: a job completion, an incident start or a drop
-// check. Within a tick, phase 2 runs completions and drops in scheduling order, phase 3
-// runs incident starts.
+// scheduled is something due at a tick: a job completion, a drop check or an incident
+// start. Phase 2 runs completions, then drops, each in scheduling order (kind, sequence id);
+// phase 3 runs incident starts.
 type scheduled struct {
 	seq      uint64 // scheduling order: the sequence id within a kind
 	kind     scheduledKind

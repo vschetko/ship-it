@@ -1,5 +1,7 @@
 package sim
 
+import "maps"
+
 // The game keeps its own copies, so a caller that edits a shared Level, or the maps of a
 // Result, can't change a running game or what another caller sees (sim-auditor on PR #24).
 
@@ -7,9 +9,11 @@ func copyLevel(l Level) Level {
 	l.Available = append([]BlockKind(nil), l.Available...)
 	l.Required = append([]BlockKind(nil), l.Required...)
 	blocks := make(map[BlockKind]BlockSpec, len(l.Blocks))
-	for k, spec := range l.Blocks { // copied into a map: order doesn't matter
-		spec.Catch = copyMap(spec.Catch)
-		blocks[k] = spec
+	for _, k := range blockOrder { // in the fixed order, though a map doesn't care
+		if spec, ok := l.Blocks[k]; ok {
+			spec.Catch = copyMap(spec.Catch)
+			blocks[k] = spec
+		}
 	}
 	l.Blocks = blocks
 	l.BugMix = copyMap(l.BugMix)
@@ -27,16 +31,7 @@ func copyResult(r Result) Result {
 	return r
 }
 
-func copyMap[K comparable, V any](m map[K]V) map[K]V {
-	if m == nil {
-		return nil
-	}
-	out := make(map[K]V, len(m))
-	for k, v := range m { // copied into a map: order doesn't matter
-		out[k] = v
-	}
-	return out
-}
+func copyMap[K comparable, V any](m map[K]V) map[K]V { return maps.Clone(m) }
 
 func copyPtr(p *int) *int {
 	if p == nil {
