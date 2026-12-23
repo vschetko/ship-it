@@ -1,0 +1,19 @@
+# A made-up sample level (spec 0003 item 1). It resembles no real level, so it can stay
+# readable in the repo: tests, golden files and `docker compose up` without the key use it.
+name: sample-parallel
+brief: >-
+  After Lint, three test branches run side by side: Unit tests, Integration tests and
+  Security scan. Build waits for all three, then a Canary deploy guards Prod. Three
+  runners, and Integration tests take two of them.
+run_minutes: 60
+runners: 3
+available_blocks: [lint, unit, integration, build, security, canary, prod]
+required_blocks: [build, security, prod]
+blocks:
+  lint: {minutes: 1, runners: 1}
+  unit: {minutes: 2, runners: 1}
+  integration: {minutes: 3, runners: 2}
+  build: {minutes: 2, runners: 1}
+  security: {minutes: 2, runners: 1}
+  canary: {minutes: 2, runners: 1}
+  prod: {minutes: 1, runners: 1}

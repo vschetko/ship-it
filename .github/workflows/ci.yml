@@ -38,6 +38,14 @@ jobs:
       - run: go vet ./...
       - run: golangci-lint run
       - run: go test -race ./...
+      # The race detector cuts the determinism test to 50 seeds; these run all 500, and once
+      # on a single OS thread (spec 0003 item 35, ADR 0001).
+      - name: Determinism test, 500 seeds
+        run: go test -count=1 -run Determinism ./internal/sim/
+      - name: Determinism test, GOMAXPROCS=1
+        env:
+          GOMAXPROCS: "1"
+        run: go test -count=1 -run Determinism ./internal/sim/
       - name: Protocol types are up to date
         run: |
           tygo generate

@@ -1,0 +1,16 @@
+# Tuning for sample-linear. Real levels keep these fields encrypted (day 9); a sample keeps
+# them readable. Rates are in thousandths, durations in game minutes. Commits arrive a
+# little slower than the runners can clear them, so queues form but don't grow forever.
+commit_interval_minutes: {min: 5, max: 8}
+bug_mix: {style: 120, logic: 150, integration: 60}
+blocks:
+  lint: {catch: {style: 850}, flaky: 30}
+  unit: {catch: {logic: 700}, flaky: 80}
+  build: {flaky: 40}
+  prod: {flaky: 0}
+flaky_timeout_minutes: 4
+incident_delay_minutes: {style: 6, logic: 3, integration: 2, vulnerability: 4, production-only: 1}
+deploy_points: 10
+bug_penalty: {style: 3, logic: 8, integration: 12, vulnerability: 20, production-only: 15}
+downtime_penalty_per_minute: 2
+star_thresholds: [30, 60, 90]

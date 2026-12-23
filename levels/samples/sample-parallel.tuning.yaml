@@ -1,0 +1,20 @@
+# Tuning for sample-parallel. Real levels keep these fields encrypted (day 9); a sample
+# keeps them readable. Rates are in thousandths, durations in game minutes. Commits
+# arrive a little slower than the runners can clear them, so queues form but don't grow
+# forever.
+commit_interval_minutes: {min: 5, max: 8}
+bug_mix: {style: 80, logic: 120, integration: 100, vulnerability: 60, production-only: 90}
+blocks:
+  lint: {catch: {style: 900}, flaky: 20}
+  unit: {catch: {logic: 750}, flaky: 60}
+  integration: {catch: {integration: 700, logic: 250}, flaky: 90}
+  build: {flaky: 30}
+  security: {catch: {vulnerability: 800}, flaky: 40}
+  canary: {catch: {production-only: 550}, flaky: 0}
+  prod: {flaky: 0}
+flaky_timeout_minutes: 3
+incident_delay_minutes: {style: 8, logic: 4, integration: 3, vulnerability: 2, production-only: 1}
+deploy_points: 12
+bug_penalty: {style: 2, logic: 10, integration: 14, vulnerability: 40, production-only: 18}
+downtime_penalty_per_minute: 3
+star_thresholds: [40, 80, 110]

@@ -19,6 +19,8 @@ linters:
         sim-core:
           files:
             - "**/internal/sim/**"
+            # Tests may do I/O (golden files); the rules are for the core.
+            - "!$test"
           deny:
             - pkg: "time"
               desc: "sim time is an integer Tick (ADR 0001)"

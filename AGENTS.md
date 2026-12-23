@@ -58,8 +58,9 @@ So "agent-written vs rewritten" is countable from `git log` for the retrospectiv
 |---|---|
 | **Every CI check, in CI's order** | `bin/check` (`--fast`: no web build, no race detector) |
 | Go tests | `cd server && go test -race ./...` |
+| Golden files (after an `EngineVersion` bump) | `cd server && go test ./internal/sim -run Golden -update` |
 | Go lint | `cd server && golangci-lint run` |
-| Determinism test | `cd server && go test ./internal/sim/ -run Determinism` (from day 2) |
+| Determinism test | `cd server && go test -count=1 ./internal/sim/ -run Determinism` |
 | Regenerate protocol types | `cd server && tygo generate` |
 | Web checks | `cd web && npm run lint && npm run typecheck && npm test && npm run build` |
 | Everything locally | `docker compose up --build` → http://localhost:8080 |
@@ -70,7 +71,8 @@ So "agent-written vs rewritten" is countable from `git log` for the retrospectiv
 The core must be **deterministic**: the same seed and commands give the same event log, byte for
 byte, on any machine (ADR 0001). Inside `internal/sim`:
 - time is an integer `Tick`; use no `time` package;
-- all randomness comes from the game's injected `*rand.PCG`, with our own range maths on the raw output;
+- all randomness derives from the game's seed through keyed streams (a `math/rand/v2` PCG per key, see
+  `streams.go`), with our own range maths on the raw output;
 - use integer maths only: probabilities in thousandths, durations in ticks;
 - iterate over sorted keys or slices; order same-tick events by a total order (tick, kind, sequence id);
 - the core only computes: it returns events and does no I/O, logging, goroutines, channels or `sync`;
