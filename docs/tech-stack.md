@@ -26,7 +26,7 @@ choice, [decisions-log.md](decisions-log.md).
 | **Standard-library `net/http`** | REST API | Its routing is enough; few dependencies reads as idiomatic Go |
 | **`oapi-codegen`** (standard-library server) | Go server code from the OpenAPI spec | Contract first |
 | **`coder/websocket`** | Run-phase events and player commands | Modern and `context`-aware |
-| **`math/rand/v2` PCG, seeded** | The simulation's only random source | The core does its own range maths on the raw output, so it doesn't rely on `IntN` staying stable across Go versions |
+| **`math/rand/v2` PCG, seeded** | The simulation's only kind of random source: keyed streams, one PCG per key, all derived from the game's seed (ADR 0001 amendment) | The core does its own range maths on the raw output, so it doesn't rely on `IntN` staying stable across Go versions |
 | **goroutines, channels, `context`** | Game actors, WebSocket reader/writer, the worker pool | Real concurrency, but only around the deterministic core (ADR 0001) |
 | **`pgx` + `sqlc`** | Postgres access | Type-safe SQL without an ORM |
 | **`goose`** | Database migrations | Standard |

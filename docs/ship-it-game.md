@@ -249,7 +249,7 @@ pings every 30 s (Cloudflare closes idle WebSockets). The handshake checks `Orig
 ## Architecture in one paragraph
 
 A **deterministic, single-threaded simulation core** (`internal/sim`) runs on a virtual
-clock: integer maths only, one seeded random source, no goroutines, no `time`. All real
+clock: integer maths only, keyed random streams from one seed, no goroutines, no `time`. All real
 concurrency lives in the server around it: **one goroutine per game**, WebSocket reader and
 writer goroutines with **backpressure**, a **`context` tree** for lifecycles, and a **bounded
 worker pool** that re-simulates every finished run as a **determinism check in production**.
