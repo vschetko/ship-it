@@ -4,3 +4,7 @@
 .DS_Store
 server/internal/webui/dist/*
 !server/internal/webui/dist/.gitkeep
+
+# Python bytecode (edit-guard hook)
+__pycache__/
+*.pyc
