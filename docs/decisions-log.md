@@ -72,7 +72,7 @@ match the session. Where a later decision changed an earlier one, the row says s
 | 38 | Server-side Sentry plus `/up` | Same as cv-app; feeds cv-app's services board |
 | 39 | No staging in v1 | Memory on a server with no swap |
 | 40 | Revised day plan (see ship-it-game.md) | It had no slot for several tasks |
-| 41 | Deploys automatic until launch; manual after launch, refused while games run unless forced; clean "server updated" message on shutdown | Follows from rejecting Q35 |
+| 41 | Deploys automatic until launch; manual after launch, refused while games run unless forced; clean "server updated" message on shutdown. **Confirmed by the owner on 2026-12-23**; automatic deploys on merge to `main` were turned on once the first manual deploy had worked | Follows from rejecting Q35 |
 | 42 | The worker pool re-simulates every finished run as a **determinism check in production**; a mismatch alerts Sentry and becomes a golden test | Gives the pool a real job |
 | 43 | When a round ends, the game saves the run to Postgres; the nickname submit attaches to a stored run | Works on any container |
 
