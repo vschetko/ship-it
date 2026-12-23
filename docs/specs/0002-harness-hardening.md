@@ -174,7 +174,7 @@ No game code.
 
 - Every item holds. Items 2, 4, 7, 9 and 17 are covered by tests or by CI.
 - The owner items (1, 6, 8, 10–13, and the uptime monitor in 15) are done, and each is
-  recorded in the PR's owner checklist.
+  recorded in the PR's owner checklist. The uptime monitor is deferred (decision 6, issue #19).
 - `bin/check` passes on the owner's machine, and CI is green on the pull request.
 - The decisions log has no open "Day-1 checks" rows left.
 
@@ -194,5 +194,8 @@ No game code.
    denied whole, and agents can't `Read` `.env.example` either. The owner accepts this
    over listing names one by one, which could miss one (item 8). The hook still lets the
    main session edit `.env.example`.
+6. **Uptime monitor deferred** (owner, 2026-12-23, during implementation): the external
+   uptime monitor in item 15 is not set up in this slice, so public reachability is not
+   checked yet. Tracked in issue #19. Cloudflare's own Health Checks need the Pro plan.
 
 No open questions remain.
