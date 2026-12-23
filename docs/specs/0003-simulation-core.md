@@ -1,6 +1,6 @@
 # Spec 0003 — Simulation core (day 2)
 
-- **Status:** Draft
+- **Status:** Approved (owner, 2026-12-23)
 - **Slice:** day 2, the first half of issue #11 (days 2–4). `bot` and `cmd/balance` follow in
   spec 0004.
 - **Related:** ADR 0001 (amended by this spec), [ship-it-game.md](../ship-it-game.md)
