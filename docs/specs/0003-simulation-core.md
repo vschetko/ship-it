@@ -252,6 +252,24 @@ Recommended answers, all accepted by the owner.
 | D29 | 50 seeds under `-race`; a full 500-seed step without it |
 | D30 | `*Game` is not safe for concurrent use |
 
+### Decided during implementation (owner, 2026-12-24)
+
+Questions from `test-writer`, the implementation and the reviews, where the spec was silent.
+All accepted as implemented.
+
+| # | Decision |
+|---|---|
+| D31 | Dropping a commit cancels its other running and queued jobs, freeing their runners, as a rejection does (item 21) |
+| D32 | A retry of a job whose commit was dropped emits `command_rejected` |
+| D33 | A rollback that ends a pending incident emits `incident_resolved` (incident ids are assigned at deploy); the `rollback` event names the reverted commit |
+| D34 | Lead time and time to restore are means over ticks, then ÷10 rounded down; deployment frequency is rounded down |
+| D35 | A command stamped at End emits `command_rejected` before `run_ended`; one stamped after End makes `Advance` return an error, so the log doesn't depend on how calls are split |
+| D36 | `New` also refuses a block under 1 minute, a minimum commit interval under 1 minute, and a run length outside 1–2^20 minutes (keeps stream keys unique) |
+| D37 | The golden `-update` guard also rewrites the header after a bump with unchanged events, so a later change can't skip a bump |
+| D38 | `depguard`'s sim-core rule exempts `_test.go` files (golden file I/O); the core stays covered |
+| D39 | The sample levels run below capacity, so commits flow and queues stay finite |
+| D40 | Golden files regenerated at `engine_version` 1 after review fixes, not bumped: new in this PR, nothing on `main` was produced at v1 |
+
 ## Open questions
 
-None so far. Questions found while writing the tests go here, and to the owner.
+None. The questions raised while building were answered as D31–D40.
