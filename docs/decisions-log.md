@@ -121,6 +121,18 @@ match the session. Where a later decision changed an earlier one, the row says s
 | `.env.*` is denied whole in `permissions.deny`, so agents can't `Read` `.env.example`; the hook still lets the main session edit it. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Deny rules beat allow rules and globs can't express the exception; listing names one by one could miss one |
 | The external uptime monitor is deferred (issue #19); public reachability is not checked yet. Deploy run 51409363806 (2026-12-23, `c0c97eb`) passed, including the new check of `/up` over SSH through kamal-proxy; the public `/up` also reported `c0c97eb2d131`. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Owner's choice during implementation; Cloudflare Health Checks need the Pro plan |
 
+## Day 2 simulation core decisions (PR #24, spec 0003)
+
+The spec's Decisions section (D1-D40) is the detailed record; only what changes or extends earlier rows is here. [PR #24](https://github.com/vschetko/ship-it/pull/24)
+
+| Decision | Why |
+|---|---|
+| Amends the day-1 "one injected random source" (ADR 0001): randomness is **one injected seed, from which keyed streams are derived** (commits; one per job attempt by commit, block, attempt). ADR 0001 has an Amendment section (spec D3). | Fairness across pipelines: an outcome depends only on its key, so every player with the same seed gets the same commits and rolls |
+| Two slices: 0003 is the core and loader; `bot` and `cmd/balance` are spec 0004 (D1). | Not recorded beyond the spec |
+| Golden files were regenerated at `engine_version` 1, not bumped, after review fixes (D40); the `-update` guard also rewrites the header after a bump with unchanged events (D37). Refines the "golden-file changes require a bump" row. | The files are new in this PR and nothing on `main` was produced at v1 |
+| `depguard`'s sim-core rule exempts `_test.go` files (D38); `go.yaml.in/yaml/v3` added for strict level loading (D4). | Golden files need file I/O in tests; strict YAML needs the library |
+| A command stamped after End makes `Advance` return an error (D35). | The event log must not depend on how `Advance` calls are split |
+
 ## Day-1 checks
 
 | Check | Result |
