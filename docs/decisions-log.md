@@ -107,6 +107,6 @@ match the session. Where a later decision changed an earlier one, the row says s
 | `tygo` and typed message unions | **Done (2026-12-13).** Generics work (`Envelope<T>`), but `MessageType` comes out as plain `string`, so TypeScript can't narrow on `type`. Fallback in use: one hand-written line per message in `web/src/protocol/messages.ts`. |
 | `depguard` rules for `internal/sim` | **Done.** Prefix matching meant `math` blocked `math/rand/v2`; fixed with exact matches (`math$`, `math/rand$`). No linter reports `go` statements or floats, so a day-2 AST test checks those (ADR 0001 corrected). |
 | Shutdown in the real container | **Done.** `docker stop` → client got `1001 "server updated"`, and the container stopped in about 0.4 s. |
-| kamal-proxy and WebSockets | Open: needs the first deploy. If WebSockets get cut at 30 s, raise `response_timeout` in `config/deploy.yml`. |
-| Cloudflare's WebSocket idle timeout | Open: needs the first deploy. The 30 s ping covers the reported ~100 s either way. |
+| kamal-proxy and WebSockets | **Done (2026-12-23, spec 0002).** A WebSocket through Cloudflare, the tunnel and kamal-proxy stayed open through 150 s idle with `response_timeout: 30`, still echoed (`seq` 2) afterwards, then closed normally with `1000`. A foreign `Origin` got `403`. `response_timeout` needs no change. |
+| Cloudflare's WebSocket idle timeout | **Done (2026-12-23, spec 0002).** The same connection held through Cloudflare for 150 s with no game messages, longer than the reported ~100 s, with the server's 30 s ping in place. Nothing to change. |
 | Agents and the hook in a live session | Open: dry runs in a new session started in the repo, after merge (ADR 0003). |

@@ -23,8 +23,8 @@ proxy:
   app_port: 8080
   healthcheck:
     path: /up
-  # Day-1 check (ADR 0002): whether this bounds WebSockets is undocumented. If a WebSocket
-  # held open through the tunnel gets cut at 30 s, raise it here.
+  # Checked 2026-12-23 (ADR 0002, spec 0002 item 14): it doesn't cut WebSockets; one held
+  # through the tunnel for 150 s idle and still echoed.
   response_timeout: 30
 
 # Kamal tunnels this registry port to the server's localhost while pulling. cv-app uses

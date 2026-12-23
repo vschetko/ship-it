@@ -15,6 +15,7 @@ the PR, and "not recorded" replaces any number the PR doesn't give. These entrie
 - **Owner interventions:** <where the owner stepped in, and why>
 - **Rejected attempts:** <what was thrown away, and why>
 - **Time:** <hours or "not recorded">
+- **Session cost:** <from `/cost` at the end of the slice, or "not recorded">
 - **Lessons:** <one or two lines>
 ```
 

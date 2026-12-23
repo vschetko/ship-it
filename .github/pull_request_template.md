@@ -9,6 +9,7 @@
 - **Agent-written vs rewritten:** <rough share>
 - **Owner interventions:** <where the owner stepped in, and why>
 - **Rejected attempts:** <what was thrown away, and why>
+- **Session cost:** <from Claude Code's `/cost` at the end of the slice, or "not recorded">
 
 ## Owner review (AGENTS.md "Needs the owner's review")
 

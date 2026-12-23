@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Runs every check CI runs, in CI's order, and stops at the first failure (spec 0002 item 4).
+#
+# Keep in step with .github/workflows/ci.yml: a new check lands in both.
+# scripts/test_bin_check.py fails when a one-line `run:` in ci.yml is missing here.
+#
+# Usage: bin/check          everything
+#        bin/check --fast   skips the web build and the race detector, for quick loops
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+fast=0
+case "${1:-}" in
+  "") ;;
+  --fast) fast=1 ;;
+  *) echo "usage: bin/check [--fast]" >&2; exit 2 ;;
+esac
+
+die() { echo "bin/check: $*" >&2; exit 1; }
+
+# --- Tool versions (pins come from CI and .node-version, so there's one source each) ---
+
+ci=.github/workflows/ci.yml
+gcl_pin=$(grep -oE 'golangci-lint/v2/cmd/golangci-lint@v[0-9.]+' "$ci" | head -1 | sed 's/.*@v//')
+tygo_pin=$(grep -oE 'gzuidhof/tygo@v[0-9.]+' "$ci" | head -1 | sed 's/.*@//')
+node_pin=$(tr -d '[:space:]' < .node-version)
+[[ -n "$gcl_pin" && -n "$tygo_pin" && -n "$node_pin" ]] || die "can't read the tool pins from $ci and .node-version"
+
+need() { command -v "$1" > /dev/null || die "$1 not found. $2"; }
+
+need python3 "Install Python 3.10 or newer."
+py=$(python3 --version 2>&1 | sed -nE 's/^Python ([0-9]+)\.([0-9]+).*/\1 \2/p')
+read -r py_major py_minor <<< "$py"
+if [[ -z "$py" ]] || (( py_major < 3 || (py_major == 3 && py_minor < 10) )); then
+  die "Python $(python3 --version 2>&1) is too old; the hook and scripts need Python 3.10 or newer."
+fi
+
+need node "Install Node $node_pin (see .node-version), e.g. with fnm, nvm or mise."
+node_major=$(node --version | sed -nE 's/^v([0-9]+).*/\1/p')
+[[ "$node_major" == "$node_pin" ]] || die "Node $(node --version) found; CI uses Node $node_pin (.node-version). Switch with fnm, nvm or mise."
+
+need go "Install Go per server/go.mod."
+need golangci-lint "Run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$gcl_pin"
+golangci-lint version 2>&1 | grep -qE "version v?${gcl_pin//./\\.}( |$)" ||
+  die "golangci-lint is not $gcl_pin as pinned in CI. Run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$gcl_pin"
+
+need tygo "Run: go install github.com/gzuidhof/tygo@$tygo_pin"
+go version -m "$(command -v tygo)" 2>/dev/null | grep -qE "^[[:space:]]+mod[[:space:]]+github.com/gzuidhof/tygo[[:space:]]+${tygo_pin//./\\.}([[:space:]]|$)" ||
+  die "tygo is not $tygo_pin as pinned in CI. Run: go install github.com/gzuidhof/tygo@$tygo_pin"
+
+[[ -d web/node_modules ]] || die "web/node_modules is missing. Run: (cd web && npm ci)"
+
+# --- Checks, in ci.yml's order ---
+
+step() {
+  local name=$1
+  shift
+  echo "==> $name"
+  "$@" || die "FAILED: $name"
+}
+
+tygo_drift() {
+  (cd server && tygo generate) || return 1
+  git diff --exit-code -- web/src/protocol/generated.ts || {
+    echo "web/src/protocol/generated.ts is stale. Run: cd server && tygo generate" >&2
+    return 1
+  }
+}
+
+race=(-race)
+(( fast )) && race=()
+
+# server job
+step "go vet" bash -c 'cd server && go vet ./...'
+step "golangci-lint" bash -c 'cd server && golangci-lint run'
+step "go test${race:+ -race}" bash -c "cd server && go test ${race[*]:-} ./..."
+step "tygo drift check" tygo_drift
+# web job
+step "web lint" bash -c 'cd web && npm run lint'
+step "web typecheck" bash -c 'cd web && npm run typecheck'
+step "web tests" bash -c 'cd web && npm test'
+(( fast )) || step "web build" bash -c 'cd web && npm run build'
+# agents job
+step "hook tests" python3 .claude/hooks/test_guard_edits.py
+step "harness script tests" python3 -m unittest discover -s scripts -p 'test_*.py'
+step "agent settings check" python3 scripts/check_agent_frontmatter.py
+step "settings guards check" python3 scripts/check_settings_guards.py
+
+echo "bin/check: all checks passed$( (( fast )) && echo ' (--fast: no web build, no race detector)')"

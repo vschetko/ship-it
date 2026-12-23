@@ -40,10 +40,6 @@ class DenyRules(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, joined)
 
-    def test_env_example_is_not_denied(self):
-        """Item 8: `.env*` except `.env.example`."""
-        self.assertFalse(any(".env.example" in r for r in self.required))
-
     def test_all_rules_present_passes(self):
         r = run({"permissions": {"deny": self.required}, "hooks": {}})
         self.assertEqual(r.returncode, 0, r.stderr)

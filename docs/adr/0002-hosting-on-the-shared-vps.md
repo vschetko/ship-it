@@ -77,3 +77,8 @@ kamal-proxy's docs don't describe WebSocket upgrades, or whether `response_timeo
 walking skeleton includes a WebSocket held open for more than 2 minutes through the tunnel
 and kamal-proxy. If it gets cut, raise Ship It!'s own `response_timeout`; that changes only
 Ship It!'s route.
+
+**Result (2026-12-23, spec 0002 item 14):** a WebSocket through Cloudflare, the tunnel and
+kamal-proxy stayed open through 150 s idle, with `response_timeout: 30`, and still echoed
+(`seq` 2) afterwards. It then closed normally with code `1000`. A handshake with a foreign
+`Origin` got `403`. So `response_timeout` needs no change.

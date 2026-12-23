@@ -1,0 +1,28 @@
+# Weekly grouped version updates (spec 0002 item 11). Security updates are switched on in
+# GitHub settings. Every Dependabot PR goes through the normal owner review; Actions updates
+# are in the CI/deploy zone (AGENTS.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /server
+    schedule:
+      interval: weekly
+    groups:
+      gomod:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]

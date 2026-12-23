@@ -8,6 +8,7 @@ Run: python3 scripts/test_bin_check.py
 
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -40,10 +41,23 @@ TOOLS = ["go", "golangci-lint", "tygo", "npm", "node", "python3", "git"]
 PROBES = re.compile(r"^(python3 --version|node --version|golangci-lint version|go version -m )")
 
 
+# CI jobs bin/check mirrors. The image job (Docker build and smoke test) is not in spec 0002
+# item 4's list.
+JOBS = ("server", "web", "agents")
+
+
 def ci_single_line_runs() -> list[str]:
-    """Every one-line `run:` in ci.yml except installs, in file order."""
-    runs = re.findall(r"^\s+(?:- )?run: (?![|>])(.+)$", CI.read_text(), re.MULTILINE)
-    return [r.strip() for r in runs if not r.startswith("npm ci")]
+    """Every one-line `run:` in the mirrored ci.yml jobs except installs, in file order."""
+    runs, job = [], None
+    for line in CI.read_text().splitlines():
+        header = re.match(r"^  ([\w-]+):\s*$", line)
+        if header:
+            job = header.group(1)
+            continue
+        m = re.match(r"^\s+(?:- )?run: (?![|>])(.+)$", line)
+        if m and job in JOBS and not m.group(1).startswith("npm ci"):
+            runs.append(" ".join(shlex.split(m.group(1))))  # as the stub logs it, unquoted
+    return runs
 
 
 class BinCheck(unittest.TestCase):

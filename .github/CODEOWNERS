@@ -1,0 +1,18 @@
+# The owner-review zones from AGENTS.md "Needs the owner's review" (spec 0002 item 12).
+# The owner works solo, so this is for visibility: the PR checklist is the gate.
+
+/server/internal/sim/        @vschetko
+/server/internal/simrules/   @vschetko
+/api/openapi.yaml            @vschetko
+/server/internal/protocol/   @vschetko
+**/migrations/               @vschetko
+/.github/                    @vschetko
+/config/deploy.yml           @vschetko
+/Dockerfile                  @vschetko
+*.golden                     @vschetko
+
+# Guardrails: the owner changes them by hand (AGENTS.md "Off-limits to agents").
+/.claude/agents/             @vschetko
+/.claude/hooks/              @vschetko
+/.claude/settings.json       @vschetko
+/.claude/skills/             @vschetko
