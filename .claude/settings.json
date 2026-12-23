@@ -1,4 +1,32 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/.kamal/secrets*)",
+      "Read(**/*.enc.yaml)",
+      "Read(**/*.agekey)",
+      "Read(**/*age-key*)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *:refs/heads/main*)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(gh pr merge)",
+      "Bash(gh pr merge *)",
+      "Bash(gh workflow run)",
+      "Bash(gh workflow run *)",
+      "Bash(kamal)",
+      "Bash(kamal *)",
+      "Bash(bin/kamal*)",
+      "Bash(./bin/kamal*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -6,7 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_edits.py\""
+            "command": "command -v python3 >/dev/null 2>&1 || { echo 'guard_edits: python3 not found; blocking to be safe. Install Python 3.10 or newer.' >&2; exit 2; }; python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1 || { echo \"guard_edits: $(python3 --version 2>&1) is too old or broken (needs 3.10 or newer); blocking to be safe.\" >&2; exit 2; }; python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_edits.py\" || { rc=$?; [ \"$rc\" -eq 2 ] || echo \"guard_edits: crashed with exit code $rc; blocking to be safe.\" >&2; exit 2; }"
           }
         ]
       }

@@ -6,7 +6,7 @@ model: sonnet
 effort: medium
 maxTurns: 40
 skills:
-  - mattpocock-skills:tdd
+  - tdd
 color: green
 ---
 
