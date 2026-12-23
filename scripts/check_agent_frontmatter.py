@@ -27,7 +27,7 @@ KNOWN = {
 }
 REQUIRED = {"name", "description"}
 TOP_LEVEL_KEY = re.compile(r"^([A-Za-z_][\w-]*)\s*:")
-LIST_ITEM = re.compile(r"^\s+-\s*(.+?)\s*$")
+LIST_ITEM = re.compile(r"^\s*-\s*(.+?)\s*$")  # YAML allows `- x` at column 0 under a key
 
 
 def _unquote(value: str) -> str:

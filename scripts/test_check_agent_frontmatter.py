@@ -87,6 +87,15 @@ class SkillsAreLocal(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("grilling", r.stderr)
 
+    def test_unindented_block_list_is_checked(self):
+        """`skills:` then `- tdd` at column 0 is valid YAML (code-review on PR #18)."""
+        (self.repo.agents / "test-writer.md").write_text(
+            "---\nname: test-writer\ndescription: x\nskills:\n- tdd\ncolor: green\n---\n"
+        )
+        r = self.repo.run()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("tdd", r.stderr)
+
     def test_plugin_skill_reference_fails(self):
         """The day-1 setup: `mattpocock-skills:tdd` resolves to no folder in the repo."""
         self.repo.agent("test-writer", ["mattpocock-skills:tdd"])

@@ -55,6 +55,14 @@ func TestCheckDirRules(t *testing.T) {
 		{"testfile", []string{}},      // _test.go files are skipped
 		{"lookalike", []string{}},     // integer literals and float-like names are fine
 		{"nested", []string{"float"}}, // recursive
+		// Review fixes (code-review on PR #18): values whose type isn't written out.
+		{"inferredfloat", []string{"float"}},             // strconv.ParseFloat's result
+		{"inferredchan", []string{"channel", "channel"}}, // the receive, and time.After's result
+		{"sendstmt", []string{"channel", "channel"}},     // the parameter type, and the send
+		{"complex", []string{"float"}},                   // complex numbers are floating-point
+		{"pkgvalue", []string{"float"}},                  // math.Pi from another package
+		{"conversion", []string{"float"}},                // float64(i) counted once
+		{"internalimport", []string{}},                   // module-internal imports type-check
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -79,5 +87,12 @@ func TestCheckDirMissingDirIsNotAnError(t *testing.T) {
 	vs, err := simrules.CheckDir("testdata/does-not-exist")
 	if err != nil || len(vs) != 0 {
 		t.Errorf("got %v, %v; want no violations and no error", vs, err)
+	}
+}
+
+func TestCheckDirTypeErrorIsAnError(t *testing.T) {
+	// The check must not pass because it couldn't see the code.
+	if _, err := simrules.CheckDir("testdata/typeerror"); err == nil {
+		t.Error("CheckDir(testdata/typeerror): want an error, got nil")
 	}
 }
