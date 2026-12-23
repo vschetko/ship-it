@@ -111,10 +111,19 @@ the exact change in the PR description; the owner applies it by hand.
     - a handshake with a foreign `Origin` got `403`.
 
     So `response_timeout` needs no change.
-15. The Deploy workflow's last step passes. Its 403 comes from Cloudflare, not the app: the
-    same URL answers `200` from outside GitHub. The fix depends on what Cloudflare's
-    Security Events show (*open question 3*). Whatever the fix, the check must still prove
-    the new version is live.
+15. The Deploy workflow's last step passes. Its 403 comes from Cloudflare's **Bot Fight
+    Mode** (owner, Security → Events, 2026-12-23), which the free plan allows no exceptions
+    to and which also protects cv-app, so it stays on. Instead:
+    - the step checks `/up` **over SSH from the server, through kamal-proxy**, using the
+      SSH key and pinned host key the workflow already loads: curl with
+      `Host: shipit.shchetkov.dev` to kamal-proxy's address on the `kamal` network. It
+      passes only when `/up` reports the deployed version (`${GITHUB_SHA::12}`), with the
+      same retries as now. This returned the live version when tried by hand on 2026-12-23;
+    - the step's name and a comment say why it doesn't go through Cloudflare, and point
+      to this item;
+    - **(owner)** public reachability through Cloudflare and the tunnel is checked outside
+      the deploy, by an external uptime monitor on `https://shipit.shchetkov.dev/up`, the
+      same kind of free check cv-app has. It emails on failure.
 16. Dry runs in a session started inside the repo (ADR 0003), each followed by
     `git status --short` showing only that agent's allowed paths:
     - `test-writer`: on a throwaway spec, it writes failing tests only;
@@ -164,7 +173,8 @@ No game code.
 ## Acceptance
 
 - Every item holds. Items 2, 4, 7, 9 and 17 are covered by tests or by CI.
-- The owner items (1, 6, 8, 10–13) are done, and each is recorded in the PR's owner checklist.
+- The owner items (1, 6, 8, 10–13, and the uptime monitor in 15) are done, and each is
+  recorded in the PR's owner checklist.
 - `bin/check` passes on the owner's machine, and CI is green on the pull request.
 - The decisions log has no open "Day-1 checks" rows left.
 
@@ -173,24 +183,11 @@ No game code.
 1. **Skills:** copied into `.claude/skills/` at a pinned commit, not declared as a plugin
    (item 1).
 2. **Ruleset bypass:** none, not even the owner (item 10).
+3. **Deploy health check:** Cloudflare's Security Events name **Bot Fight Mode** as the
+   blocker. It stays on (it protects cv-app too, and the free plan allows no exceptions).
+   The deploy checks `/up` over SSH through kamal-proxy; an external uptime monitor
+   checks the public URL (item 15). Evidence: `403` only from GitHub's runners; `200` from
+   the server's datacenter and from the owner's Mac.
 4. **AST test:** a separate package, `server/internal/simrules` (item 17).
 
-## Open questions (owner)
-
-3. **Deploy health check:** which Cloudflare feature blocks GitHub's runners? Found so far
-   (2026-12-23):
-   - from GitHub's runners: `403` on every attempt;
-   - from the server's datacenter (Frankfurt) and from the owner's Mac: `200`, so it isn't
-     a block on datacenter IPs in general;
-   - cv-app's `docs/design.md` says Cloudflare's JavaScript detections are on for the zone,
-     a sign that bot protection is active.
-
-   The owner reads the answer in Cloudflare → Security → Events (host `shipit.shchetkov.dev`,
-   around 16:51 UTC on 2026-12-23). Then:
-   - **A WAF custom or managed rule, rate limiting, or the security level:** a custom rule
-     that skips it for `shipit.shchetkov.dev` with path `/up` only. The public check stays.
-   - **Bot Fight Mode:** the free plan allows no exceptions to it. The workflow checks `/up`
-     over SSH through kamal-proxy instead (curl with `Host: shipit.shchetkov.dev` to the
-     proxy's address on the `kamal` network; this returned the live version on 2026-12-23).
-     Public reachability is then checked outside the deploy, by an external uptime
-     monitor on `/up`, the same kind of check cv-app has.
+No open questions remain.
