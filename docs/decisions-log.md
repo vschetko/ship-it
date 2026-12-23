@@ -109,6 +109,18 @@ match the session. Where a later decision changed an earlier one, the row says s
 | Each WebSocket message gets one hand-written line in `web/src/protocol/messages.ts` next to the `tygo` output. [PR #1](https://github.com/vschetko/ship-it/pull/1) | `tygo` emits `MessageType` as plain `string`, so TypeScript can't narrow on `type` |
 | The Deploy workflow is manual and needs a `production` Environment that doesn't exist yet. [PR #1](https://github.com/vschetko/ship-it/pull/1) | Nothing is deployed until the owner does the pre-deploy steps (tunnel route, Environment secrets, a check that a second Kamal service doesn't restart the shared kamal-proxy) |
 
+## Day 1.5 harness decisions (PR #18, spec 0002)
+
+| Decision | Why |
+|---|---|
+| Skills (`tdd`, `grilling`) are copied into `.claude/skills/` at a pinned commit, not declared as a plugin. [PR #18](https://github.com/vschetko/ship-it/pull/18) | The repo alone is enough on any machine, and a skill's content can't change under the agents |
+| The `main` ruleset has no bypass list, not even the owner. Emergency fixes go through a PR; if CI itself breaks, the owner edits the ruleset on purpose and records it here. [PR #18](https://github.com/vschetko/ship-it/pull/18) | "Agents never push to main" was prose only |
+| The ruleset as applied also requires signed commits, which spec item 10 does not list (reported by the owner's merge session; not in the PR). [PR #18](https://github.com/vschetko/ship-it/pull/18) | Reason not recorded |
+| Bot Fight Mode stays on. The Deploy workflow checks `/up` over SSH from the server, through kamal-proxy, and passes only on the deployed version. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Cloudflare returned `403` only to GitHub's runners (`200` from the server's datacenter and the owner's Mac); the free plan allows no exceptions, and the setting also protects cv-app |
+| The AST determinism check lives in a separate package, `server/internal/simrules`. [PR #18](https://github.com/vschetko/ship-it/pull/18) | A change to `internal/sim` can't quietly weaken its own checks |
+| `.env.*` is denied whole in `permissions.deny`, so agents can't `Read` `.env.example`; the hook still lets the main session edit it. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Deny rules beat allow rules and globs can't express the exception; listing names one by one could miss one |
+| The external uptime monitor is deferred (issue #19); public reachability is not checked yet. Deploy run 51409363806 (2026-12-23, `c0c97eb`) passed, including the new check of `/up` over SSH through kamal-proxy; the public `/up` also reported `c0c97eb2d131`. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Owner's choice during implementation; Cloudflare Health Checks need the Pro plan |
+
 ## Day-1 checks
 
 | Check | Result |

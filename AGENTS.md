@@ -106,5 +106,5 @@ These hold in several layers, none of them enough alone:
    are there: `scripts/check_settings_guards.py`);
 3. the `git status --short` check after each subagent catches what slips past the hook
    through the shell;
-4. the ruleset on `main` refuses any change that isn't a pull request with green checks,
-   with no bypass, not even the owner's.
+4. the ruleset on `main` refuses any change that isn't a pull request with green checks
+   and signed commits, with no bypass, not even the owner's.

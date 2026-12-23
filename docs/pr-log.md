@@ -21,6 +21,17 @@ the PR, and "not recorded" replaces any number the PR doesn't give. These entrie
 
 ## Entries
 
+### #18 — Spec 0002: harness hardening, day 1.5 (2026-12-23)
+
+- **Spec:** docs/specs/0002-harness-hardening.md
+- **Agents used:** `test-writer` wrote the red tests for item 17 (`simrules_test.go` and fixtures); the main session wrote the Python tests for items 2, 4, 7 and 9, because test-writer's edit allowlist covers Go and web test paths only. `code-review` (medium) gave 2 findings, both fixed: `simrules` missed inferred floats and channels (`x := r.Float64()`, `<-events.Stream()`), sends and receives, and complex types (it now type-checks each package, and a type error fails the check); the skills parser missed list items at column 0. Dry runs (item 16): `test-writer` wrote red tests only; `sim-auditor` caught a planted map-order leak that lint and `simrules` both miss, and returned FAIL; `doc-keeper` wrote the first entry in this log (PR #1). Each `git status` showed only that agent's paths, and the hook blocked a main-session `Write` to `levels/dryrun.enc.yaml`.
+- **Agent-written vs rewritten:** the PR says all agent-written; no share recorded. Commit trailers (`Agent:`) start from here (item 18).
+- **Owner interventions:** answered the four open questions in the spec (skills copied not a plugin; no bypass on the `main` ruleset; deploy check over SSH; `simrules` as a separate package). During implementation: decision 5 (`.env.*` denied whole, so agents can't `Read` `.env.example`) and decision 6 (uptime monitor deferred, issue #19). Applied by hand: items 1, 6 and 8 (skills, fail-closed hook, deny rules) and the `main` ruleset (item 10, merged after the ruleset was in place). The ruleset as applied also requires signed commits, which item 10 does not list (from the merge session, not the PR). Items 11, 12, 13: done (Dependabot security updates on, CODEOWNERS merged, head branches auto-deleted; checked through GitHub's API before the merge). Item 15: Deploy run 51409363806 (2026-12-23, `c0c97eb`) passed, including the new check of `/up` over SSH through kamal-proxy; the public `/up` also reported `c0c97eb2d131`.
+- **Rejected attempts:** declaring the skills as a plugin (owner chose pinned copies); a Cloudflare skip rule for `/up` (not possible with Bot Fight Mode on the free plan); a purely syntactic `simrules` (the review showed it misses inferred types); Cloudflare Health Checks for the monitor (need the Pro plan).
+- **Time:** not recorded
+- **Session cost:** not recorded
+- **Lessons:** a missing skill fails silently (`test-writer` ran without error while `mattpocock-skills:tdd` was not installed), so CI now checks skills against `.claude/skills/`. Run agents one at a time: `sim-auditor` saw `doc-keeper`'s parallel edits. The determinism test passes vacuously while `internal/sim` has no test files (flagged for day 2).
+
 ### #1 — Day 1: walking skeleton, repo memory and agent guardrails (2026-12-23)
 
 - **Spec:** docs/specs/0001-walking-skeleton.md
