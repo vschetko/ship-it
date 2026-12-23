@@ -12,10 +12,16 @@ import "math/rand/v2"
 const keyCommits uint64 = 0x636f6d6d69747300
 
 // jobKey keys one job attempt's stream: the top bit separates it from keyCommits, then the
-// commit, the block's index in BlockOrder and the attempt each get their own bit field.
+// commit (31 bits), the block's index in the block order (8 bits) and the attempt (24 bits)
+// each get their own field. maxRunMinutes keeps every value inside its field: a run has at
+// most one commit and one attempt per job per game minute, far below 2^24.
 func jobKey(commit CommitID, block BlockKind, attempt int) uint64 {
-	return 1<<63 | uint64(commit)<<24 | uint64(blockIndex(block))<<16 | uint64(attempt)
+	return 1<<63 | uint64(commit)<<32 | uint64(blockIndex(block))<<24 | uint64(attempt)
 }
+
+// maxRunMinutes bounds a run so jobKey's fields can't overflow (10 ticks a minute, and
+// every job attempt and commit gap lasts at least a minute).
+const maxRunMinutes = 1 << 20
 
 // stream wraps a PCG with our own range maths on its raw output (ADR 0001), so results
 // don't depend on how math/rand/v2 implements IntN.

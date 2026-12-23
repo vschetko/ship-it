@@ -31,8 +31,12 @@ const (
 	Prod        BlockKind = "prod"
 )
 
-// BlockOrder is the fixed order of block kinds. It breaks ties in the runner queue.
-var BlockOrder = []BlockKind{Lint, Unit, Integration, Build, Security, Canary, Prod}
+// blockOrder is the fixed order of block kinds: it breaks ties in the runner queue and
+// keys the random streams. An array, unexported, so nothing outside can reorder it.
+var blockOrder = [...]BlockKind{Lint, Unit, Integration, Build, Security, Canary, Prod}
+
+// BlockOrder returns the block kinds in their fixed order, as a fresh slice.
+func BlockOrder() []BlockKind { return append([]BlockKind(nil), blockOrder[:]...) }
 
 // Start is the pipeline's start node (the commit) in edges.
 const Start = "start"
@@ -49,8 +53,12 @@ const (
 	ProductionOnly BugType = "production-only"
 )
 
-// BugTypes is the fixed order of bug types, used when drawing a commit's bug.
-var BugTypes = []BugType{Style, Logic, IntegrationBug, Vulnerability, ProductionOnly}
+// bugTypes is the fixed order of bug types, used when drawing a commit's bug. An array,
+// unexported, so nothing outside can reorder it.
+var bugTypes = [...]BugType{Style, Logic, IntegrationBug, Vulnerability, ProductionOnly}
+
+// BugTypes returns the bug types in their fixed order, as a fresh slice.
+func BugTypes() []BugType { return append([]BugType(nil), bugTypes[:]...) }
 
 // BlockSpec is a level's numbers for one block.
 type BlockSpec struct {

@@ -51,12 +51,12 @@ func graph(blocks []sim.BlockKind, edges ...sim.Edge) sim.Pipeline {
 // run, no incident delay, no penalties. Tests change only what they are about.
 func tinyLevel() sim.Level {
 	blocks := map[sim.BlockKind]sim.BlockSpec{}
-	for _, k := range sim.BlockOrder {
+	for _, k := range sim.BlockOrder() {
 		blocks[k] = sim.BlockSpec{Minutes: 1, Runners: 1}
 	}
 	delays := map[sim.BugType]int{}
 	penalty := map[sim.BugType]int{}
-	for _, b := range sim.BugTypes {
+	for _, b := range sim.BugTypes() {
 		delays[b] = 0
 		penalty[b] = 0
 	}
@@ -65,7 +65,7 @@ func tinyLevel() sim.Level {
 		Brief:                    "A tiny level for rule tests.",
 		RunMinutes:               10,
 		Runners:                  2,
-		Available:                slices.Clone(sim.BlockOrder),
+		Available:                sim.BlockOrder(),
 		Required:                 []sim.BlockKind{sim.Prod},
 		Blocks:                   blocks,
 		CommitIntervalMin:        1,

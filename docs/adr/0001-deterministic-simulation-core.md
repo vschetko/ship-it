@@ -194,7 +194,8 @@ bounded worker pool for re-running submitted runs.
 1. **Rules in `AGENTS.md`/`CLAUDE.md`** for `internal/sim`:
    - no `go` statements, channels or `sync` primitives;
    - no `time` package (time is a `Tick` integer);
-   - all randomness from the injected `*rand.Rand`; never the global source;
+   - all randomness from keyed streams derived from the game's seed (see "Amendment");
+     never the global source;
    - never range over a map without sorting the keys first; prefer slices;
    - no I/O, no logging side effects; return events instead;
    - **integer maths only** (ticks, probabilities in thousandths). Go may fuse float

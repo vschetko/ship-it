@@ -33,7 +33,8 @@ type Game struct {
 	dropped   int
 	blocks    []BlockKind // the pipeline's blocks, in BlockOrder
 
-	downtime int // ticks with at least one active incident
+	downtime int    // ticks with at least one active incident
+	dueSeq   uint64 // counts scheduled items
 	out      []Event
 	result   *Result
 }
@@ -90,6 +91,7 @@ type incident struct {
 // check. Within a tick, phase 2 runs completions and drops in scheduling order, phase 3
 // runs incident starts.
 type scheduled struct {
+	seq      uint64 // scheduling order: the sequence id within a kind
 	kind     scheduledKind
 	job      JobID
 	attempt  int
@@ -106,14 +108,14 @@ const (
 
 // New checks that the pipeline can run on the level and returns a game at tick -1.
 func New(lvl Level, p Pipeline, seed uint64) (*Game, error) {
-	if lvl.RunMinutes <= 0 {
-		return nil, errors.New("sim: level run length must be positive")
+	if lvl.RunMinutes <= 0 || lvl.RunMinutes > maxRunMinutes {
+		return nil, fmt.Errorf("sim: level run length must be 1 to %d minutes", maxRunMinutes)
 	}
 	if lvl.CommitIntervalMin < 1 || lvl.CommitIntervalMax < lvl.CommitIntervalMin {
 		return nil, fmt.Errorf("sim: commit interval [%d, %d] minutes is not a valid range of at least 1", lvl.CommitIntervalMin, lvl.CommitIntervalMax)
 	}
 	g := &Game{
-		lvl:     lvl,
+		lvl:     copyLevel(lvl),
 		seed:    seed,
 		end:     Tick(lvl.RunMinutes) * TicksPerMinute,
 		now:     -1,
@@ -241,7 +243,7 @@ func (g *Game) Result() (Result, bool) {
 	if g.result == nil {
 		return Result{}, false
 	}
-	return *g.result, true
+	return copyResult(*g.result), true
 }
 
 // Advance processes every tick up to and including to (at most End) and returns their
@@ -255,8 +257,8 @@ func (g *Game) Advance(to Tick, cmds []Command) ([]Event, error) {
 		return nil, fmt.Errorf("sim: can't advance to tick %d, already at %d", to, g.now)
 	}
 	for _, c := range cmds {
-		if c.Tick <= g.now || c.Tick > to {
-			return nil, fmt.Errorf("sim: command at tick %d is outside (%d, %d]", c.Tick, g.now, to)
+		if c.Tick <= g.now || c.Tick > to || c.Tick > g.end {
+			return nil, fmt.Errorf("sim: command at tick %d is outside (%d, %d] or after the end (%d)", c.Tick, g.now, to, g.end)
 		}
 	}
 	byTick := append([]Command(nil), cmds...)
@@ -276,9 +278,6 @@ func (g *Game) Advance(to Tick, cmds []Command) ([]Event, error) {
 			break
 		}
 	}
-	for _, c := range byTick { // stamped after End: the run is over
-		g.emit(Event{Tick: c.Tick, Kind: EvCommandRejected, Reason: "the run has ended"})
-	}
 	return g.out, nil
 }
 
@@ -291,18 +290,23 @@ func (g *Game) step(t Tick, cmds []Command) {
 		r := g.computeResult()
 		g.result = &r
 		g.ended = true
-		g.emit(Event{Tick: t, Kind: EvRunEnded, Result: &r})
+		inEvent := copyResult(r) // the event's maps aren't Result()'s maps
+		g.emit(Event{Tick: t, Kind: EvRunEnded, Result: &inEvent})
 		return
 	}
 	// 1. Commands.
 	for _, c := range cmds {
 		g.apply(t, c)
 	}
-	// 2. Completions and drops, in scheduling order. Items scheduled for this same tick
-	// while it runs (a zero delay or timeout) join the end of the list.
+	// 2. Completions, then drops, each in scheduling order: (kind, sequence id). Items
+	// scheduled for this same tick while it runs (a zero delay or timeout) are sorted in too.
 	var incidents []*incident
-	for i := 0; i < len(g.due[t]); i++ {
-		d := g.due[t][i]
+	for done := map[uint64]bool{}; ; {
+		d, ok := nextDue(g.due[t], done)
+		if !ok {
+			break
+		}
+		done[d.seq] = true
 		switch d.kind {
 		case dueCompletion:
 			g.complete(t, d.job, d.attempt)
@@ -439,7 +443,7 @@ func (g *Game) dropIfStillFailed(t Tick, id JobID, attempt int) {
 
 // cancelRest cancels a commit's running and queued jobs, in BlockOrder, freeing runners.
 func (g *Game) cancelRest(t Tick, c *commitState) {
-	for _, b := range BlockOrder {
+	for _, b := range blockOrder {
 		j := g.jobs[JobID{c.id, b}]
 		if j == nil || (j.status != jobRunning && j.status != jobQueued) {
 			continue
@@ -458,7 +462,7 @@ func (g *Game) arrive(t Tick) {
 	c := &commitState{id: g.nextID, arrival: t, done: map[BlockKind]bool{}}
 	g.nextID++
 	x := int(g.commit.intn(1000))
-	for _, bt := range BugTypes {
+	for _, bt := range bugTypes {
 		x -= g.lvl.BugMix[bt]
 		if x < 0 {
 			c.bug = bt
@@ -541,7 +545,24 @@ func (g *Game) schedule(at Tick, s scheduled) {
 	if at >= g.end {
 		return // at or after the end: never happens
 	}
+	g.dueSeq++
+	s.seq = g.dueSeq
 	g.due[at] = append(g.due[at], s)
+}
+
+// nextDue returns the unprocessed item that comes first by (kind, sequence id).
+func nextDue(items []scheduled, done map[uint64]bool) (scheduled, bool) {
+	var best scheduled
+	found := false
+	for _, d := range items {
+		if done[d.seq] {
+			continue
+		}
+		if !found || d.kind < best.kind || (d.kind == best.kind && d.seq < best.seq) {
+			best, found = d, true
+		}
+	}
+	return best, found
 }
 
 func (g *Game) emit(e Event) {
@@ -551,7 +572,7 @@ func (g *Game) emit(e Event) {
 }
 
 func blockIndex(b BlockKind) int {
-	for i, k := range BlockOrder {
+	for i, k := range blockOrder {
 		if k == b {
 			return i
 		}

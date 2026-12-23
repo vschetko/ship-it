@@ -119,14 +119,14 @@ func rate(file, field string, n int) error {
 }
 
 func blockKind(file, field, name string) (sim.BlockKind, error) {
-	if slices.Contains(sim.BlockOrder, sim.BlockKind(name)) {
+	if slices.Contains(sim.BlockOrder(), sim.BlockKind(name)) {
 		return sim.BlockKind(name), nil
 	}
 	return "", fieldError(file, field, "unknown block %q", name)
 }
 
 func bugType(file, field, name string) (sim.BugType, error) {
-	if slices.Contains(sim.BugTypes, sim.BugType(name)) {
+	if slices.Contains(sim.BugTypes(), sim.BugType(name)) {
 		return sim.BugType(name), nil
 	}
 	return "", fieldError(file, field, "unknown bug type %q", name)
@@ -220,7 +220,7 @@ func addTuning(file string, tun tuningFile, lvl *sim.Level) error {
 		return err
 	}
 	total := 0
-	for _, bt := range sim.BugTypes {
+	for _, bt := range sim.BugTypes() {
 		total += lvl.BugMix[bt]
 	}
 	if total > 1000 {
@@ -313,7 +313,7 @@ func bugNumbers(file, field string, in map[string]int) (map[sim.BugType]int, err
 		}
 		out[bt] = in[name]
 	}
-	for _, bt := range sim.BugTypes {
+	for _, bt := range sim.BugTypes() {
 		if _, ok := out[bt]; !ok {
 			return nil, fieldError(file, field+"."+string(bt), "missing")
 		}
@@ -329,4 +329,3 @@ func sortedKeys[V any](m map[string]V) []string {
 	slices.Sort(keys)
 	return keys
 }
-
