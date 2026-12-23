@@ -154,13 +154,42 @@ pipeline. The server runs the simulation and streams events over WebSocket.
   the job; after N game minutes the commit is dropped.
 - **Player actions: exactly two**, retry a flaky job and roll back an incident.
   Runner scaling, runner crashes and registry outages are cut (they could come later).
+**Exact rules** (spec 0003; the engine's tests trace to these):
+- **Time:** at each tick, in order: commands apply; jobs completing at that tick finish;
+  incidents whose delay ends start; a commit arriving at that tick enters; then the runner
+  queue starts jobs while runners are free. A runner freed at a tick can be reused at that tick.
+- **Commits:** the first arrives at the run's first tick; each next gap is uniform, in ticks,
+  over the level's interval. Each commit carries at most one bug, drawn from the bug mix.
+  Commits and their bugs come from their own random stream, so every player with the same
+  seed gets the same ones, whatever their pipeline.
+- **Jobs:** a block's job starts waiting when all its inputs have finished for that commit.
+  One queue per game, **strict FIFO** by (ready tick, commit, block order): if the head
+  needs more runners than are free, nothing behind it starts.
+- **Catching:** when a job finishes and its commit carries a bug, the block rolls its catch
+  rate for that bug type. A clean commit is never caught. A caught commit is rejected at
+  once: its other jobs are cancelled and free their runners.
+- **Deploys:** a commit is deployed when its Prod deploy job finishes. Commits deploy
+  independently, so a later one may deploy first. Canary is an ordinary job that catches.
+- **Incidents:** a buggy deploy starts an incident after its bug type's delay. Downtime
+  counts every tick with at least one active incident.
+- **Rollback:** reverts the latest deploy not yet reverted; each further rollback goes one
+  further back. Reverting a deploy ends its incident, pending or active. A reverted deploy
+  no longer counts, but its bug still counts as having reached prod.
+- **Flaky jobs:** a finishing job fails at the block's flaky rate, before any catch roll. It
+  frees its runners and blocks its commit. Retry puts it at the back of the queue as a new
+  attempt with fresh rolls; with no retry within the level's timeout, the commit is dropped
+  (no penalty).
+- **Commands** carry the tick they apply at; one that can't apply is logged as rejected.
+- **End:** the run stops hard at its length. Jobs in flight are discarded with no penalty.
+
 - **Disconnects** pause the game. Reconnecting within 30 s resumes from the last `seq` the
   client saw; after that the run is abandoned and doesn't count.
 
 ### 3. Results
 
-- **Level score** = deploys that reached prod − (bugs that reached prod × penalty) −
-  (minutes of downtime × penalty).
+- **Level score** = (deploys that reached prod and weren't reverted × points per deploy) −
+  (each bug that reached prod × its type's penalty) − (minutes of downtime × penalty). It may
+  go negative. Points and penalties are per level (spec 0003).
 - **Stars** come from thresholds on the score.
 - **DORA metrics** are shown as the explanation, not used in the formula:
   deployment frequency, lead time for changes, change failure rate, time to restore service.

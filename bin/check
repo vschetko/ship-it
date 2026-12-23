@@ -75,6 +75,8 @@ race=(-race)
 step "go vet" bash -c 'cd server && go vet ./...'
 step "golangci-lint" bash -c 'cd server && golangci-lint run'
 step "go test${race:+ -race}" bash -c "cd server && go test ${race[*]:-} ./..."
+step "determinism test, 500 seeds" bash -c 'cd server && go test -count=1 -run Determinism ./internal/sim/'
+step "determinism test, GOMAXPROCS=1" bash -c 'cd server && GOMAXPROCS=1 go test -count=1 -run Determinism ./internal/sim/'
 step "tygo drift check" tygo_drift
 # web job
 step "web lint" bash -c 'cd web && npm run lint'

@@ -53,7 +53,7 @@ func TestTickPhasesRunInOrder(t *testing.T) {
 	if done < 0 || incident < 0 || arrived < 0 || started < 0 {
 		t.Fatalf("tick 20 is missing events: %v", trace(tick20))
 	}
-	if !(done < incident && incident < arrived && arrived < started) {
+	if done >= incident || incident >= arrived || arrived >= started {
 		t.Errorf("tick 20 order is %v, want completions, then incidents, then arrivals, then dispatch", trace(tick20))
 	}
 	if idx := firstIndex(tick20, sim.EvCommitDeployed); idx < 0 || idx > incident {

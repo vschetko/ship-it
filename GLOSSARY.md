@@ -8,6 +8,8 @@ changes, change it here first.
 | **Block** | One pipeline stage the player places: Lint, Unit tests, Integration tests, Build, Security scan, Canary deploy, Prod deploy. Has a duration, a runner cost and catch rates. |
 | **Pipeline** | The player's graph of blocks from the start (a commit) to Prod deploy. A block with several inputs waits for all of them. |
 | **Commit** | One simulated change entering the pipeline. It may carry one **bug**. |
+| **Bug mix** | A level's chance, per bug type in thousandths, that a commit carries that bug. The rest of 1000 is clean commits. |
+| **Deploy** | A commit whose Prod deploy job completed. A **rollback** reverts the latest deploy not yet reverted; a reverted deploy no longer counts in the score, but its bug still counts as having reached prod. |
 | **Bug type** | style, logic, integration, vulnerability, production-only. Each block catches certain types at certain rates. |
 | **Job** | One block processing one commit. It holds runners while it runs. |
 | **Runner** | One slot of capacity. A level gives a pool of N runners; a job waits in the queue while none are free. |
@@ -18,6 +20,7 @@ changes, change it here first.
 | **Tick** | The simulation's unit of time: 100 ms of real time during live play. |
 | **Game minute** | What the UI shows: 1 real second = 1 game minute. A run is shown as 09:00–10:00. |
 | **Seed** | The number the simulation's random source starts from. A fixed seed per level per season. |
+| **Keyed stream** | A random source derived from the seed and a key: one for commits, one per job attempt (commit, block, attempt). An outcome depends only on its key, so every player with the same seed gets the same commits and rolls (ADR 0001 amendment). |
 | **Command** | A player action sent to the server (retry, rollback), applied at the next tick and recorded with it. |
 | **Command log** | The (tick, command) list of one run. Seed + command log reproduce the run. |
 | **Event** | Something the simulation emits (job started, bug caught, incident…). Sent to the client in the **envelope**. |

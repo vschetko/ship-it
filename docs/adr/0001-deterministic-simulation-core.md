@@ -7,6 +7,7 @@
   [decisions-log.md](../decisions-log.md) (Q16, Q42)
 - **Updated:** 2026-12-12, after the consistency review: the worker pool's role (Q42),
   integer-only maths, how randomness is used, `engine_version` discipline
+- **Amended:** 2026-12-23 by spec 0003 (D3): keyed random streams, see "Amendment" below
 
 ## Context
 
@@ -86,7 +87,8 @@ not goroutines. It is a pure-ish state machine:
 Step(state, commands up to tick T) → (new state, events)
 ```
 
-All randomness comes from one seeded `math/rand/v2` source owned by the game.
+All randomness comes from one seed owned by the game (amended: through keyed streams, see
+"Amendment" below).
 
 Concurrency lives in the server around the core (`internal/game`, `internal/ws`, and so on):
 
@@ -234,3 +236,25 @@ bounded worker pool for re-running submitted runs.
 - Go blog: *Go Concurrency Patterns: Context*; *Share Memory By Communicating*.
 - FoundationDB's deterministic simulation testing (talk by Will Wilson, "Testing Distributed
   Systems w/ Deterministic Simulation").
+
+## Amendment (2026-12-23, spec 0003 D3): keyed random streams
+
+"One injected source" becomes **one injected seed, from which keyed streams are derived**.
+Each stream is a `math/rand/v2` PCG seeded from the game seed and a key, with our own range
+maths on its raw output:
+- the **commits** stream gives arrival gaps and each commit's bug;
+- one stream per **job attempt**, keyed by (commit, block, attempt), gives its flaky roll and
+  then its catch roll.
+
+Why:
+- **Fairness.** With one sequential source, a different pipeline makes a different number of
+  draws, so two players with the same seed would get different commits and bugs. The
+  "fixed seed per level per season" (Q36) would promise the same conditions and not deliver
+  them. With keyed streams, the commits are identical whatever the pipeline and the
+  commands, and the same commit meets the same roll in the same block for every player.
+- **Robustness.** An outcome depends only on its key, not on the order code happens to draw
+  in. Reordering the engine's internals can't shift every later draw, so determinism bugs of
+  that kind can't happen.
+
+Changing a key or the range maths changes behaviour, so it needs an `EngineVersion` bump
+like any other behaviour change.

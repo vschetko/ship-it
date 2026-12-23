@@ -1,0 +1,15 @@
+# A made-up sample level (spec 0003 item 1). It resembles no real level, so it can stay
+# readable in the repo: tests, golden files and `docker compose up` without the key use it.
+name: sample-linear
+brief: >-
+  One straight line to prod: Lint, then Unit tests, then Build, then Prod deploy.
+  Two runners, so a slow block makes commits queue.
+run_minutes: 60
+runners: 2
+available_blocks: [lint, unit, build, prod]
+required_blocks: [build, prod]
+blocks:
+  lint: {minutes: 1, runners: 1}
+  unit: {minutes: 3, runners: 1}
+  build: {minutes: 4, runners: 1}
+  prod: {minutes: 2, runners: 1}

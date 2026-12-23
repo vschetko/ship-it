@@ -4,8 +4,11 @@ package sim_test
 //
 //	go test ./internal/sim -run Golden -update
 //
-// writes missing golden files, and rewrites one only when the events changed AND the file's
-// engine_version is older than sim.EngineVersion (D17).
+// writes missing golden files, and rewrites one only when the file's engine_version is older
+// than sim.EngineVersion (D17): with changed events, or with the same events and only the
+// header to refresh. Changed events at the current version are refused. Refreshing the
+// header matters: a file left at an old version would let the next change through without
+// a bump.
 
 import (
 	"bytes"
@@ -65,19 +68,19 @@ func goldenUpdate(existing []byte, exists bool, fresh []byte, engineVersion int)
 	if !exists {
 		return true, nil
 	}
-	oldHeader, oldEvents := splitHeader(existing)
-	_, newEvents := splitHeader(fresh)
-	if bytes.Equal(oldEvents, newEvents) {
+	if bytes.Equal(existing, fresh) {
 		return false, nil // unchanged files are left alone
 	}
+	oldHeader, oldEvents := splitHeader(existing)
+	_, newEvents := splitHeader(fresh)
 	var h goldenHeader
 	if err := json.Unmarshal(oldHeader, &h); err != nil {
 		return false, fmt.Errorf("golden header: %w", err)
 	}
-	if h.EngineVersion == engineVersion {
+	if h.EngineVersion >= engineVersion && !bytes.Equal(oldEvents, newEvents) {
 		return false, errGoldenGuard
 	}
-	return true, nil
+	return true, nil // changed events after a bump, or only the header to refresh
 }
 
 func TestGoldenUpdateGuard(t *testing.T) { // item 34
@@ -93,7 +96,7 @@ func TestGoldenUpdateGuard(t *testing.T) { // item 34
 	}{
 		{"missing file is written", false, nil, []byte(hdr(1) + `{"seq":1}` + "\n"), true, false},
 		{"unchanged events are left alone", true, oldFile, []byte(hdr(1) + `{"seq":1}` + "\n"), false, false},
-		{"unchanged events with a new version are left alone", true, oldFile, []byte(hdr(2) + `{"seq":1}` + "\n"), false, false},
+		{"unchanged events with a new version refresh the header", true, oldFile, []byte(hdr(2) + `{"seq":1}` + "\n"), true, false},
 		{"changed events at the same version are refused", true, oldFile, []byte(hdr(1) + `{"seq":2}` + "\n"), false, true},
 		{"changed events after a bump are written", true, oldFile, []byte(hdr(2) + `{"seq":2}` + "\n"), true, false},
 	}
