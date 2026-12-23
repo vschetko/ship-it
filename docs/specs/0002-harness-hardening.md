@@ -37,12 +37,21 @@ the exact change in the PR description; the owner applies it by hand.
 
 ### A. Reproducible harness
 
-1. **(owner)** Every skill an agent or the slice steps use is available from the repo
-   alone: either declared in `.claude/settings.json` (`extraKnownMarketplaces` and
-   `enabledPlugins`) or copied into `.claude/skills/`. Covers the `tdd` skill (`test-writer`)
-   and the `grilling` skill (ADR 0003 step 1). *Open question 1.*
-2. `scripts/check_agent_frontmatter.py` also fails when an agent's `skills:` entry is
-   neither declared in `.claude/settings.json` nor present in `.claude/skills/`.
+1. **(owner)** Every skill an agent or the slice steps use is **copied into
+   `.claude/skills/`** (owner's answer to open question 1), so the repo alone is enough on
+   any machine and the skills' content can't change under the agents:
+   - `tdd` (used by `test-writer`) from `skills/engineering/tdd/` and `grilling` (ADR 0003
+     step 1) from `skills/productivity/grilling/` in
+     [mattpocock/skills](https://github.com/mattpocock/skills), MIT licence;
+   - copied at a pinned commit, with every file of each skill folder; the `agents/openai.yaml`
+     files are left out (not used by Claude Code);
+   - `.claude/skills/README.md` records each skill's source, commit and licence, and how to
+     update it (re-copy at a new commit in its own PR);
+   - `test-writer`'s frontmatter refers to the local skill (`tdd`), not to
+     `mattpocock-skills:tdd`.
+2. `scripts/check_agent_frontmatter.py` also fails when an agent's `skills:` entry has no
+   folder with a `SKILL.md` in `.claude/skills/`, or when a skill folder is missing from
+   `.claude/skills/README.md`.
 3. `.node-version` contains `24`, matching CI. `AGENTS.md` gains a short "Prerequisites"
    list: Go per `go.mod`, Node 24, Python ≥ 3.10, Docker, and the CI-pinned versions of
    `golangci-lint` and `tygo`.
@@ -80,9 +89,11 @@ the exact change in the PR description; the owner applies it by hand.
 10. A ruleset on `main`:
     - changes only through a pull request, with 0 required approvals, since the owner works solo;
     - the `server`, `web`, `image` and `agents` checks must pass;
-    - no force pushes and no deletion.
-
-    *Open question 2* covers whether the owner can bypass it.
+    - no force pushes and no deletion;
+    - **no bypass list, not even the owner** (owner's answer to open question 2). An
+      emergency fix goes through a pull request like any other change. If CI itself is
+      broken, the owner edits the ruleset on GitHub on purpose, and records it in the
+      decisions log.
 11. `.github/dependabot.yml`: weekly grouped updates for `github-actions` (root), `gomod`
     (`server/`) and `npm` (`web/`). Dependabot security updates are switched on. Dependabot
     PRs go through the normal owner review; Actions updates are in the CI/deploy zone.
@@ -118,8 +129,12 @@ the exact change in the PR description; the owner applies it by hand.
     - a `float32`/`float64` type or a floating-point literal;
     - a channel type or a `select` statement.
 
-    It is proven with fixture files in `testdata/` that contain each violation. It passes
-    while `internal/sim` doesn't exist yet. *Open question 4* covers where it lives.
+    It lives in a **separate package, `server/internal/simrules`** (owner's answer to open
+    question 4), so the rules aren't part of the package they police and a change to
+    `internal/sim` can't quietly weaken its own checks. It is proven with fixture files in
+    `server/internal/simrules/testdata/` that contain each violation. It passes while
+    `internal/sim` doesn't exist yet. `simrules` is added to the owner-review zones in
+    `AGENTS.md` and CODEOWNERS.
 
 ### E. Making the process measurable
 
@@ -153,17 +168,29 @@ No game code.
 - `bin/check` passes on the owner's machine, and CI is green on the pull request.
 - The decisions log has no open "Day-1 checks" rows left.
 
+## Decisions (owner, 2026-12-23)
+
+1. **Skills:** copied into `.claude/skills/` at a pinned commit, not declared as a plugin
+   (item 1).
+2. **Ruleset bypass:** none, not even the owner (item 10).
+4. **AST test:** a separate package, `server/internal/simrules` (item 17).
+
 ## Open questions (owner)
 
-1. **Skills:** declare the plugin marketplace in `.claude/settings.json`, or copy the two
-   skills into `.claude/skills/`? Copying pins their content, which suits a reproducible
-   portfolio repo. Declaring keeps them updated.
-2. **Ruleset bypass:** may the owner bypass the `main` ruleset in an emergency, or not even
-   the owner?
-3. **Deploy health check:** which Cloudflare feature blocks GitHub's runners (Security →
-   Events, host `shipit.shchetkov.dev`, around 16:51 UTC on 2026-12-23)? If it's a WAF or
-   managed rule, add a skip rule for `/up` on this host. If it's Bot Fight Mode (no
-   exceptions on the free plan), check `/up` over SSH through kamal-proxy, plus a public
-   check from elsewhere.
-4. **Where the AST test lives:** in `server/internal/sim` itself (an `ast_rules_test.go`
-   that inspects its own package), or in a separate `server/internal/simrules`?
+3. **Deploy health check:** which Cloudflare feature blocks GitHub's runners? Found so far
+   (2026-12-23):
+   - from GitHub's runners: `403` on every attempt;
+   - from the server's datacenter (Frankfurt) and from the owner's Mac: `200`, so it isn't
+     a block on datacenter IPs in general;
+   - cv-app's `docs/design.md` says Cloudflare's JavaScript detections are on for the zone,
+     a sign that bot protection is active.
+
+   The owner reads the answer in Cloudflare → Security → Events (host `shipit.shchetkov.dev`,
+   around 16:51 UTC on 2026-12-23). Then:
+   - **A WAF custom or managed rule, rate limiting, or the security level:** a custom rule
+     that skips it for `shipit.shchetkov.dev` with path `/up` only. The public check stays.
+   - **Bot Fight Mode:** the free plan allows no exceptions to it. The workflow checks `/up`
+     over SSH through kamal-proxy instead (curl with `Host: shipit.shchetkov.dev` to the
+     proxy's address on the `kamal` network; this returned the live version on 2026-12-23).
+     Public reachability is then checked outside the deploy, by an external uptime
+     monitor on `/up`, the same kind of check cv-app has.
