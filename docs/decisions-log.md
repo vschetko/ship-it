@@ -119,7 +119,7 @@ match the session. Where a later decision changed an earlier one, the row says s
 | Bot Fight Mode stays on. The Deploy workflow checks `/up` over SSH from the server, through kamal-proxy, and passes only on the deployed version. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Cloudflare returned `403` only to GitHub's runners (`200` from the server's datacenter and the owner's Mac); the free plan allows no exceptions, and the setting also protects cv-app |
 | The AST determinism check lives in a separate package, `server/internal/simrules`. [PR #18](https://github.com/vschetko/ship-it/pull/18) | A change to `internal/sim` can't quietly weaken its own checks |
 | `.env.*` is denied whole in `permissions.deny`, so agents can't `Read` `.env.example`; the hook still lets the main session edit it. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Deny rules beat allow rules and globs can't express the exception; listing names one by one could miss one |
-| The external uptime monitor is deferred (issue #19); public reachability is not checked yet. The Deploy run that tests the new SSH check has not happened yet. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Owner's choice during implementation; Cloudflare Health Checks need the Pro plan |
+| The external uptime monitor is deferred (issue #19); public reachability is not checked yet. Deploy run 51409363806 (2026-12-23, `c0c97eb`) passed, including the new check of `/up` over SSH through kamal-proxy; the public `/up` also reported `c0c97eb2d131`. [PR #18](https://github.com/vschetko/ship-it/pull/18) | Owner's choice during implementation; Cloudflare Health Checks need the Pro plan |
 
 ## Day-1 checks
 
