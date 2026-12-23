@@ -100,6 +100,15 @@ match the session. Where a later decision changed an earlier one, the row says s
 - WebSocket `Origin` check; a separate secret for signing the guest cookie.
 - Tick = 100 ms; commands take effect at the next tick.
 
+## Day 1 build decisions (PR #1)
+
+| Decision | Why |
+|---|---|
+| Shutdown has an 8 s budget inside Kamal's 10 s: close WebSockets with `1001 "server updated"` alongside `srv.Shutdown` (3 s limit), refuse new `/ws` with 503 once closing, count handlers from before the upgrade; if the budget runs out, warn and exit 0 and let the OS close the socket. Spec item 6 clarified. [PR #1](https://github.com/vschetko/ship-it/pull/1) | The library can't interrupt a close in progress (up to 10 s), and `Shutdown` doesn't wait for a goroutine closing sockets |
+| The edit-guard hook blocks on any error or malformed input, and runs every check against four readings of the path. Its stated threat model: a guard against accidental edits, not a security boundary. [PR #1](https://github.com/vschetko/ship-it/pull/1) | Patching path edge cases one by one (symlinks, `..`, aliases, letter case) kept opening the next one |
+| Each WebSocket message gets one hand-written line in `web/src/protocol/messages.ts` next to the `tygo` output. [PR #1](https://github.com/vschetko/ship-it/pull/1) | `tygo` emits `MessageType` as plain `string`, so TypeScript can't narrow on `type` |
+| The Deploy workflow is manual and needs a `production` Environment that doesn't exist yet. [PR #1](https://github.com/vschetko/ship-it/pull/1) | Nothing is deployed until the owner does the pre-deploy steps (tunnel route, Environment secrets, a check that a second Kamal service doesn't restart the shared kamal-proxy) |
+
 ## Day-1 checks
 
 | Check | Result |
