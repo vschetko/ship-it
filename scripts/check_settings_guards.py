@@ -6,8 +6,8 @@ after each agent, the `main` ruleset on GitHub). Removing one must show up in CI
 script fails when any rule below is missing from `permissions.deny`.
 
 Deny rules beat allow rules, and gitignore-style globs can't express ".env.* except
-.env.example", so `.env.*` is denied whole: `.env.example` is collateral (open question in
-PR #18).
+.env.example", so `.env.*` is denied whole and `.env.example` is collateral: the owner
+accepted that over listing names one by one (spec 0002, decision 5).
 
 Usage: python3 scripts/check_settings_guards.py [settings.json]   (default: .claude/settings.json)
 """

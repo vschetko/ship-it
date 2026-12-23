@@ -189,5 +189,10 @@ No game code.
    checks the public URL (item 15). Evidence: `403` only from GitHub's runners; `200` from
    the server's datacenter and from the owner's Mac.
 4. **AST test:** a separate package, `server/internal/simrules` (item 17).
+5. **`.env.example` and the deny rules** (asked during implementation, PR #18): deny rules
+   beat allow rules, and globs can't express "`.env.*` except `.env.example`". So `.env.*` is
+   denied whole, and agents can't `Read` `.env.example` either. The owner accepts this
+   over listing names one by one, which could miss one (item 8). The hook still lets the
+   main session edit `.env.example`.
 
 No open questions remain.
