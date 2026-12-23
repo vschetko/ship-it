@@ -1,6 +1,6 @@
 # Spec 0002 — Harness hardening (day 1.5)
 
-- **Status:** Draft, awaiting the owner's approval
+- **Status:** Approved (owner, 2026-12-23)
 - **Slice:** day 1.5, before the simulation core (days 2–4)
 - **Related:** ADR 0001, ADR 0002, ADR 0003; [decisions-log.md](../decisions-log.md) "Day-1
   checks"; audit of the AI-first setup on 2026-12-23 (GitHub issues labelled `harness`)
