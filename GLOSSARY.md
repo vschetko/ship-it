@@ -19,7 +19,7 @@ changes, change it here first.
 | **Run phase** | The simulation runs commits through the pipeline (60 s, or ~25 s in the tutorial). |
 | **Tick** | The simulation's unit of time: 100 ms of real time during live play. |
 | **Game minute** | What the UI shows: 1 real second = 1 game minute. A run is shown as 09:00–10:00. |
-| **Seed** | The number the simulation's random source starts from. A fixed seed per level per season. |
+| **Seed** | The number all of a game's **keyed streams** derive from. A fixed seed per level per season. |
 | **Keyed stream** | A random source derived from the seed and a key: one for commits, one per job attempt (commit, block, attempt). An outcome depends only on its key, so every player with the same seed gets the same commits and rolls (ADR 0001 amendment). |
 | **Command** | A player action sent to the server (retry, rollback), applied at the next tick and recorded with it. |
 | **Command log** | The (tick, command) list of one run. Seed + command log reproduce the run. |

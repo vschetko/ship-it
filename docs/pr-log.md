@@ -21,6 +21,17 @@ the PR, and "not recorded" replaces any number the PR doesn't give. These entrie
 
 ## Entries
 
+### #24 — Spec 0003: simulation core, day 2 (2026-12-24)
+
+- **Spec:** docs/specs/0003-simulation-core.md
+- **Agents used:** `grilling` skill gave 30 decisions in 4 rounds. `test-writer` wrote the red tests for items 3-36 against an API contract the main session fixed first (32 files, about 2,100 lines); it raised 9 spec questions, 6 of which needed decisions (D32-D34, D37). The main session wrote the engine, loader, samples, CI steps and docs. `code-review` (medium) gave 2 findings, both fixed: phase 2 didn't follow the spec's (kind, sequence id) order; commands after End were emitted after `run_ended`. `sim-auditor` returned FAIL, then PASS at 82960dd after fixes: F1 the event log depended on how `Advance` calls were split; F2 exported mutable order slices; F3 shared level and result maps; F4 job-key fields could overflow. Its PASS note: determinism test passes (0.61 s), also with `GOMAXPROCS=1`; 119 tests pass under `-race` on sim, level and simrules; lint clean.
+- **Agent-written vs rewritten:** the PR says all agent-written. Main-session changes to `test-writer`'s tests: one guard case (D37) and one condition simplified for staticcheck.
+- **Owner interventions:** the 30 grilling answers, approval of the spec (with 4 extra details), and D31-D40 (2026-12-24, all accepted as implemented).
+- **Rejected attempts:** the first sample levels (so overloaded that `sample-parallel` never deployed in an hour); a purely scheduling-order phase 2; bumping `engine_version` for golden files never merged (D40).
+- **Time:** not recorded
+- **Session cost:** not recorded
+- **Lessons:** not recorded in the PR. The review and audit caught order and aliasing bugs (F1-F4, phase 2) that the red tests did not.
+
 ### #18 — Spec 0002: harness hardening, day 1.5 (2026-12-23)
 
 - **Spec:** docs/specs/0002-harness-hardening.md
