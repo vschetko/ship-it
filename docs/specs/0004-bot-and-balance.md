@@ -1,6 +1,6 @@
 # Spec 0004 — Bot and balance tool (days 3–4)
 
-- **Status:** Draft
+- **Status:** Approved (owner, 2026-12-24)
 - **Slice:** days 3–4, the second half of issue #11 (spec 0003 was the first)
 - **Related:** spec 0003 (the simulation core), ADR 0001 and its keyed-streams amendment,
   ADR 0003 (`balance-analyst` proposes, never edits), [ship-it-game.md](../ship-it-game.md)
