@@ -5,7 +5,7 @@
 - **Related:** spec 0003 (the simulation core), ADR 0001 and its keyed-streams amendment,
   ADR 0003 (`balance-analyst` proposes, never edits), [ship-it-game.md](../ship-it-game.md)
   "Balance acceptance", decisions-log Q14, Q25, Q36; grilling session and review of
-  2026-12-24 (decisions D1–D28, trade-offs T1–T12 below)
+  2026-12-24 (decisions D1–D27 and D21b, trade-offs T1–T12 below)
 
 ## Goal
 
