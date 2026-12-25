@@ -5,7 +5,7 @@
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
   Q21, Q32, Q36, Q41, Q42, Q43; specs 0003 (engine) and 0004 (bot); grilling session of
-  2026-12-25 (decisions D1–D30 below)
+  2026-12-25 (decisions D1–D43 below)
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
@@ -240,6 +240,19 @@ security, AI-first and common-sense review before the draft.
 | D28 | The draft contract (`api/openapi.yaml`, `internal/protocol/run.go`) is reviewed with the spec, before the red tests |
 | D29 | The live score comes from the server: a read-only `sim.Game.Score()`, sent as `score` on every `tick` message (the client can't compute it without hidden tuning). Decided after approval, before the red tests |
 | D30 | An unreachable run (unknown, abandoned, freed, another session's, or `after` too far) is answered by upgrading and closing with 4410 "run gone", not HTTP 410: browsers can't read a handshake status. Decided before implementation |
+| D31 | The first attach sends `run_started` and tick 0 at once; the clock then ticks every 100 ms. Decided after implementation (owner, 2026-12-25), as D31–D43 |
+| D32 | A failed `Start` changes nothing: the session's previous run is abandoned only when the new one starts. A connection on an abandoned run closes with 4410 |
+| D33 | The 20-commands-a-second limit counts per connection, over a sliding second |
+| D34 | `httpapi` closes with 1008 for a command kind other than `retry`/`rollback`, an unknown field, a binary message or one over 4 KiB; a `retry` without a job goes to the engine, which rejects it |
+| D35 | The send buffer holds 64 live messages beyond the resume backlog, so a resume from seq 0 always fits |
+| D36 | At shutdown `main` closes the registry first (new runs get 503), then the sockets; `CloseWebSockets` doesn't close the registry |
+| D37 | A non-numeric or negative `after` is 400 before the upgrade |
+| D38 | The live source reconnects after 1001 and 1008 like any drop; after a deploy the reconnect gets 4410, so "gone" shows within about 250 ms |
+| D39 | The runner gauge is computed in the run view from the level's public block costs, hidden when the level isn't known |
+| D40 | The landing keeps its title, tagline and server status above the level list; the "under construction" line goes |
+| D41 | Both samples use `seed: 1` |
+| D42 | `oapi-codegen` runs as `go run …@v2.9.0` from its `go:generate` line (not in `go.mod`); request validation is hand-written against the schema, each rule pinned by a test; an npm `overrides` entry lets `openapi-typescript` use TypeScript 6; the pong timeout is at least 1 s |
+| D43 | The DORA metrics keep tygo's optional `number` type although the JSON sends `null`; readers handle both |
 
 ## Trade-offs
 
@@ -258,4 +271,6 @@ security, AI-first and common-sense review before the draft.
 
 ## Open questions
 
-None so far. Questions found while writing the tests go here, and to the owner.
+None. The questions found while writing the tests and the implementation were answered by
+the owner as D30–D43. For later: when runs are saved (day 10), `game.Record` should carry
+`sim.EngineVersion` and the level fingerprint (sim-auditor note).
