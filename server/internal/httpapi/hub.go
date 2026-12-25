@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	"github.com/coder/websocket"
+
+	"github.com/vschetko/ship-it/server/internal/protocol"
 )
 
 // hub tracks WebSocket handlers so shutdown can close them all and wait for them.
@@ -71,7 +73,7 @@ func (h *hub) closeAll(ctx context.Context) {
 
 	var wg sync.WaitGroup
 	for _, c := range conns {
-		wg.Go(func() { _ = c.Close(websocket.StatusGoingAway, closeReasonServerUpdated) })
+		wg.Go(func() { _ = c.Close(websocket.StatusGoingAway, protocol.CloseReasonServerUpdated) })
 	}
 	done := make(chan struct{})
 	go func() {

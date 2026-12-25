@@ -1,5 +1,10 @@
 // The live event source (spec 0005 item 35): the run socket, with resume.
-import { CloseGone, CloseReplaced, type CommandPayload } from '../protocol/generated';
+import {
+  CloseGone,
+  CloseReasonServerUpdated,
+  CloseReplaced,
+  type CommandPayload,
+} from '../protocol/generated';
 import type { ServerMessage } from '../protocol/messages';
 import type { RunSource, SourceStatus } from './source';
 
@@ -121,6 +126,9 @@ export function liveSource({
       clearWatchdog();
       if (e.code === 1000) return stop('ended');
       if (e.code === CloseReplaced || e.code === CloseGone) return stop('gone');
+      // The server stopped for a deploy: the run died with it, so reconnecting would only
+      // find 4410 (D52). Any other 1001 resumes like a drop.
+      if (e.code === 1001 && e.reason === CloseReasonServerUpdated) return stop('updated');
       // Any other close, or a failed handshake (1006): resume from the last seq.
       drop();
     };

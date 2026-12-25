@@ -66,6 +66,16 @@ export function RunView({ level, onLeave }: Props) {
           )}
         </div>
       )}
+      {status === 'updated' && (
+        <div className="banner banner-bad" role="status">
+          <p>Server updated — this run won't count.</p>
+          {onLeave && (
+            <button type="button" onClick={onLeave}>
+              Back to levels
+            </button>
+          )}
+        </div>
+      )}
       {status === 'gone' && (
         <div className="banner banner-bad" role="status">
           <p>This run is gone.</p>

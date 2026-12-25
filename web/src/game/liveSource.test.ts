@@ -1,5 +1,6 @@
 // Spec 0005 item 35: the live event source.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CloseReasonServerUpdated } from '../protocol/generated';
 import type { ServerMessage } from '../protocol/messages';
 import { defaultSocketUrl, liveSource } from './liveSource';
 import type { SourceStatus } from './source';
@@ -202,6 +203,24 @@ describe('liveSource (item 35)', () => {
     await wait(10_000);
     expect(sockets()).toBe(1);
     expect(statuses.at(-1)).toBe('connecting');
+  });
+
+  it('reports updated on 1001 "server updated" and does not reconnect (ADR 0002, D52)', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1001, CloseReasonServerUpdated);
+    await wait(60_000);
+    expect(statuses.at(-1)).toBe('updated');
+    expect(sockets()).toBe(1);
+  });
+
+  it('reconnects on a 1001 with another reason: the server may still hold the run', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1001, 'proxy restarting');
+    expect(statuses.at(-1)).toBe('reconnecting');
+    await wait(250);
+    expect(sockets()).toBe(2);
   });
 
   it('sends a command', () => {

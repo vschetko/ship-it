@@ -5,7 +5,7 @@
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
   Q21, Q32, Q36, Q41, Q42, Q43; specs 0003 (engine) and 0004 (bot); grilling session of
-  2026-12-25 (decisions D1–D51 below)
+  2026-12-25 (decisions D1–D52 below)
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
@@ -250,7 +250,7 @@ security, AI-first and common-sense review before the draft.
 | D35 | The send buffer holds 64 live messages beyond the resume backlog, so a resume from seq 0 always fits |
 | D36 | At shutdown `main` closes the registry first (new runs get 503), then the sockets; `CloseWebSockets` doesn't close the registry |
 | D37 | A non-numeric or negative `after` is 400 before the upgrade |
-| D38 | The live source reconnects after 1001 and 1008 like any drop; after a deploy the reconnect gets 4410, so "gone" shows within about 250 ms |
+| D38 | (Narrowed by D52 for 1001 "server updated".) The live source reconnects after 1001 and 1008 like any drop; after a deploy the reconnect gets 4410, so "gone" shows within about 250 ms |
 | D39 | The runner gauge is computed in the run view from the level's public block costs, hidden when the level isn't known |
 | D40 | The landing keeps its title, tagline and server status above the level list; the "under construction" line goes |
 | D41 | Both samples use `seed: 1` |
@@ -264,6 +264,7 @@ security, AI-first and common-sense review before the draft.
 | D49 | The Deploy workflow exports `SESSION_SECRET` from the GitHub "production" Environment to Kamal; `.kamal/secrets` references the variable by name, never the value (owner edits it). A script test checks every `env.secret` in `config/deploy.yml` is exported. From the review of PR #29 |
 | D50 | The wire carries a commit's bug type only on `commit_rejected`, `incident_started` and `incident_resolved`, the moments the game reveals it; `WireEvent` strips it elsewhere. `internal/sim` and golden files are unchanged. Owner, from the review of PR #29 |
 | D51 | Dropped links: the server pings every 5 s with a 3 s pong timeout (never under 1 s, D42), so a silent drop pauses the game within about 8 s; the live source treats 3 s without a message while connected as a drop and resumes. Owner, from the review of PR #29 |
+| D52 | Narrows D38: a 1001 close whose reason is `protocol.CloseReasonServerUpdated` ("server updated") ends the live source with status `updated`, and the run view shows ADR 0002's "Server updated — this run won't count." with Back to levels; it doesn't reconnect, since the run died with the server. Any other 1001 still reconnects. Owner, after the merge of PR #29 |
 
 ## Trade-offs
 

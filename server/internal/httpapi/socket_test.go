@@ -16,6 +16,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/vschetko/ship-it/server/internal/game"
+	"github.com/vschetko/ship-it/server/internal/protocol"
 )
 
 const quiet = 40 * time.Millisecond
@@ -427,8 +428,8 @@ func TestShutdownClosesRunSocketsWith1001(t *testing.T) { // item 30
 			}
 			go a.srv.CloseWebSockets(budget)
 			code, reason := s.closed()
-			if code != websocket.StatusGoingAway || reason != closeReasonServerUpdated {
-				t.Errorf("close = %d %q, want 1001 %q", code, reason, closeReasonServerUpdated)
+			if code != websocket.StatusGoingAway || reason != protocol.CloseReasonServerUpdated {
+				t.Errorf("close = %d %q, want 1001 %q", code, reason, protocol.CloseReasonServerUpdated)
 			}
 			if err := a.srv.WaitWebSockets(budget); err != nil {
 				t.Errorf("wait: %v", err)

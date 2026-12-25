@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	closeReasonServerUpdated = "server updated"
 	// maxMessageBytes bounds what a client may send; commands are tiny (spec 0005 item 20).
 	maxMessageBytes = 4 << 10
 	// writeTimeout bounds one message write; a client that stops reading is cut off.
@@ -36,7 +35,7 @@ var closeText = map[game.CloseReason]string{
 	game.ReasonEnded:    "run over",
 	game.ReasonTooSlow:  "too slow, resume",
 	game.ReasonReplaced: "replaced by a newer connection",
-	game.ReasonShutdown: closeReasonServerUpdated,
+	game.ReasonShutdown: protocol.CloseReasonServerUpdated,
 	game.ReasonPolicy:   "too many commands",
 	game.ReasonGone:     "run gone",
 }
@@ -102,7 +101,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.hub.track(c) {
 		// Shutdown began during the handshake: tell the client, like every other connection.
-		_ = c.Close(websocket.StatusGoingAway, closeReasonServerUpdated)
+		_ = c.Close(websocket.StatusGoingAway, protocol.CloseReasonServerUpdated)
 		return
 	}
 	defer s.hub.untrack(c)

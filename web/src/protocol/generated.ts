@@ -59,6 +59,12 @@ export const CloseReplaced = 4002; // another connection attached to the same ru
  */
 export const CloseGone = 4410; // unknown, abandoned or freed run, another session's, or after too far (D30)
 /**
+ * CloseReasonServerUpdated is the reason of the server's 1001 close at shutdown. A run doesn't
+ * survive a deploy, so the client shows "Server updated — this run won't count" instead of
+ * reconnecting (ADR 0002, spec 0005 D52). Another 1001, e.g. from a proxy, still reconnects.
+ */
+export const CloseReasonServerUpdated = "server updated";
+/**
  * RunStartedPayload describes the run. It carries public fields only.
  */
 export interface RunStartedPayload {

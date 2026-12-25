@@ -7,7 +7,7 @@ import { result, runStarted, tick } from '../game/testdata/messages';
 import type { ServerMessage } from '../protocol/messages';
 import { RunView } from './RunView';
 
-function show(p?: { blocks: string[]; edges: string[][] }) {
+function show(p?: { blocks: string[]; edges: string[][] }, onLeave?: () => void) {
   let message: (m: ServerMessage) => void = () => {};
   let status: (s: SourceStatus) => void = () => {};
   const send = vi.fn();
@@ -21,7 +21,7 @@ function show(p?: { blocks: string[]; edges: string[][] }) {
     close() {},
   };
   act(() => useRunStore.getState().attach(source));
-  render(<RunView />);
+  render(<RunView onLeave={onLeave} />);
   const emit = (m: ServerMessage) => act(() => message(m));
   const report = (s: SourceStatus) => act(() => status(s));
   report('connected');
@@ -138,6 +138,16 @@ describe('RunView', () => {
     report('ended');
     expect(screen.getByText(/Run over/)).toBeInTheDocument();
     expect(screen.getAllByText(/42/).length).toBeGreaterThan(0);
+  });
+
+  it('says the server was updated and offers the way back (ADR 0002, D52)', () => {
+    const onLeave = vi.fn();
+    const { report } = show(undefined, onLeave);
+    report('updated');
+    expect(screen.getByText("Server updated — this run won't count.")).toBeInTheDocument();
+    expect(screen.queryByText(/This run is gone/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to levels' }));
+    expect(onLeave).toHaveBeenCalled();
   });
 
   it('shows This run is gone', () => {
