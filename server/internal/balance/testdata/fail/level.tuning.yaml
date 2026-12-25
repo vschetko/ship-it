@@ -1,0 +1,20 @@
+commit_interval_minutes: {min: 1, max: 1}
+bug_mix: {logic: 1000}
+blocks:
+  lint: {catch: {logic: 1000}, flaky: 0}
+  unit: {flaky: 0}
+  build: {flaky: 0}
+  prod: {flaky: 0}
+flaky_timeout_minutes: 3
+incident_delay_minutes: {style: 1, logic: 1, integration: 1, vulnerability: 1, production-only: 1}
+deploy_points: 10
+bug_penalty: {style: 20, logic: 20, integration: 20, vulnerability: 20, production-only: 20}
+downtime_penalty_per_minute: 0
+star_thresholds: [10, 20, 30]
+balance_pipelines:
+  minimum:
+    blocks: [build, prod]
+    edges: [[start, build], [build, prod]]
+  reasonable:
+    blocks: [build, prod]
+    edges: [[start, build], [build, prod]]
