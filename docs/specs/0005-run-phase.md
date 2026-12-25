@@ -1,6 +1,6 @@
 # Spec 0005 — Run phase over WebSocket, run view and resume (days 5–6)
 
-- **Status:** Draft
+- **Status:** Approved (owner, 2026-12-25), with its contract
 - **Slice:** days 5–6, issue #12. The first slice where the server runs the engine for players
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
