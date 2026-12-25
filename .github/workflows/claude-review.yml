@@ -1,0 +1,30 @@
+# Claude review (https://github.com/vschetko/review-config). Add the `claude-review` label to a PR to review it.
+# TRIAL: dry_run is fixed to true, so nothing is posted on the PR; the review goes to the run's job summary.
+name: Claude review
+on:
+  pull_request:
+    types: [labeled]
+permissions: {}
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: false            # queue; never kill a run mid-publish
+jobs:
+  review:
+    if: >-
+      github.event.label.name == 'claude-review'
+      && github.event.sender.type == 'User'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.state == 'open'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      issues: write
+      statuses: write
+      checks: read
+    uses: vschetko/review-config/.github/workflows/review.yml@2e9e0c1960ab8c65e1ec63537059034210eae375 # v0.1.0
+    with:
+      auth_mode: subscription            # trial: the owner's Claude subscription only
+      dry_run: true                    # trial: post nothing until the owner switches it off
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
