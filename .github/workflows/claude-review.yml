@@ -22,7 +22,7 @@ jobs:
       issues: write
       statuses: write
       checks: read
-    uses: vschetko/review-config/.github/workflows/review.yml@2e9e0c1960ab8c65e1ec63537059034210eae375 # v0.1.0
+    uses: vschetko/review-config/.github/workflows/review.yml@511d6dea194a307a7a5158cea2b67a80d77f623b # v0.1.1
     with:
       auth_mode: subscription            # trial: the owner's Claude subscription only
       dry_run: true                    # trial: post nothing until the owner switches it off
