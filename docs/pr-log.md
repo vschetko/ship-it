@@ -21,6 +21,17 @@ the PR, and "not recorded" replaces any number the PR doesn't give. These entrie
 
 ## Entries
 
+### #29 — Spec 0005: run phase over WebSocket, run view and resume, days 5-6 (2026-12-25)
+
+- **Spec:** docs/specs/0005-run-phase.md
+- **Agents used:** `test-writer` wrote the red tests for items 1-38 before the implementation (54 files, about 3,500 lines). The main session wrote the implementation, the docs and the CI steps. `sim-auditor` returned PASS (no determinism or ADR 0001 violations), with a note for day 10: a persisted `game.Record` should carry `sim.EngineVersion` and the level fingerprint. `code-review` at high effort (D24) found 2 bugs, both fixed in 79a17cc: a command arriving as the game ended the connection cancelled the writer mid-drain (1006 instead of 1000 or 4002, last tick possibly lost); a dropped commit left stale Retry buttons in its other blocks. A second `code-review`, run by the owner in another session, found 8 more (D44-D51); the main session confirmed each against the code and fixed it test-first (ce44ab6, a03155e).
+- **Agent-written vs rewritten:** the PR says all agent-written; no share recorded. Main-session changes to tests: 4410 instead of HTTP 410 (D30), plus a non-numeric `after` case and a 4410 case in the live source; a fake-clock ordering test that selected on the expected channel twice (a random pick); the reducer drop test now checks another block too. One commit after the PR description's list is the owner's: 4be4395, `.kamal/secrets` (`Owner-edited: yes`).
+- **Owner interventions:** the grilling answers (D1-D28, T1-T10) and approval of the spec with its contract; D29 (live score) after approval, before the red tests; D30 (4410, not HTTP 410) before implementation; D31-D43 accepted as implemented; ran the second code review; decided D50 (which events carry the bug type) and D51 (drop detection and client watchdog); spotted that `.kamal/secrets` is tracked, so it must reference the secret and never hold it, which corrected the main session's first owner steps; committed that file themselves (signed).
+- **Rejected attempts:** serving the frontend at `GET /` (conflicted with the method-less `/api/` mux pattern; now `/` with a method check); a pong timeout equal to the ping interval (flaky under `-race`; now at least 1 s and separate from the interval).
+- **Time:** not recorded
+- **Session cost:** not recorded
+- **Lessons:** not recorded in the PR. The second review found 8 bugs after the first review's 2 were fixed. The deploy after the merge succeeded: the public `/up` showed `6125cee59910` (reported by the session that launched `doc-keeper`, not in the PR). The owner then played a run on the live site, through Cloudflare, and it worked.
+
 ### #26 — Spec 0004: bot and balance tool, days 3-4 (2026-12-25)
 
 - **Spec:** docs/specs/0004-bot-and-balance.md

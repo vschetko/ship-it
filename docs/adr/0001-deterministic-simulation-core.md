@@ -9,6 +9,7 @@
   integer-only maths, how randomness is used, `engine_version` discipline
 - **Amended:** 2026-12-23 by spec 0003 (D3): keyed random streams, see "Amendment" below
 - **Amended:** 2026-12-25 by spec 0004 (D21, D24, D36): golden files and level retunes, see "Amendment 2" below
+- **Amended:** 2026-12-25 by spec 0005 (D5, D18): where the socket lives and how backpressure works, see "Amendment 3" below
 
 ## Context
 
@@ -91,7 +92,8 @@ Step(state, commands up to tick T) → (new state, events)
 All randomness comes from one seed owned by the game (amended: through keyed streams, see
 "Amendment" below).
 
-Concurrency lives in the server around the core (`internal/game`, `internal/ws`, and so on):
+Concurrency lives in the server around the core (`internal/game`, `internal/ws`, and so on;
+amended: the socket is in `internal/httpapi`, see "Amendment 3" below):
 
 | Concern | Concurrency mechanism |
 |---|---|
@@ -278,3 +280,12 @@ retuned. Only the first should bump `engine_version`, because a bump starts a ne
 
 Together these let a retune skip the bump without letting an engine change ride along with it.
 
+## Amendment 3 (2026-12-25, spec 0005 D5, D18): the run socket and backpressure
+
+Spec 0005 built the concurrency around the core:
+
+- the run socket lives in `internal/httpapi`, with no separate `internal/ws` package;
+  `internal/game` holds the run registry and one goroutine per game;
+- of the two backpressure options above, only **disconnect** is used: a connection whose
+  bounded send buffer overflows is closed with 4001, the game pauses, and the client resumes
+  from the last `seq` it saw. There are no dropped messages and no snapshots (D5, T1).

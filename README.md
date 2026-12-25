@@ -4,7 +4,9 @@ A 5-minute release-engineering game: build a CI/CD pipeline that catches buggy c
 then keep production alive while they flow through it. **Built AI-first:** agents write the
 code; the owner designs, decides and reviews ([ADR 0003](docs/adr/0003-how-agents-build-ship-it.md)).
 
-> Status: day 1, the walking skeleton. The game itself is under construction.
+> Status: days 5–6 done. You can pick a sample level and play a live run in the browser:
+> retry failed jobs, roll back incidents, and resume after a dropped connection. The
+> pipeline editor comes next (days 7–8).
 
 ## Run it
 

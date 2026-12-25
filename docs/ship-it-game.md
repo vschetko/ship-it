@@ -10,7 +10,8 @@ defend every line.
   [0002 hosting on the shared VPS](adr/0002-hosting-on-the-shared-vps.md),
   [0003 how agents build Ship It!](adr/0003-how-agents-build-ship-it.md)
 
-Status: design settled in the grilling session of 2026-12-12; implementation not started.
+Status: design settled in the grilling session of 2026-12-12. Built so far: the engine
+(spec 0003), the bot and balance check (spec 0004), and live play over WebSocket (spec 0005).
 
 ## Concept
 
