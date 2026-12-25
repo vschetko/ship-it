@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
+- **Amended:** 2026-12-25 by spec 0005 (D51): WebSocket ping timing, see "Amendment" below
 - **Related:** cv-app ADR 0001 (services beside the CV app on one VPS), cv-app ADR 0004
   (SQLite there; services choose their own database), cv-app ADR 0005 (web traffic only
   through a Cloudflare Tunnel); [decisions-log.md](../decisions-log.md) Q28, Q30, Q38, Q39,
@@ -38,7 +39,7 @@ kamal-proxy about 100 MB together.
   connected players "Server updated — this run won't count" and closes within Kamal's
   default 10-second stop for proxied containers.
 - **WebSockets:** the server pings every 30 s, because Cloudflare closes idle WebSockets
-  (about 100 s according to community sources).
+  (about 100 s according to community sources). (Amended: every 5 s, see "Amendment" below.)
 - **Client IP** for rate limits comes from `CF-Connecting-IP`; every request reaches the app
   through the tunnel.
 - **Monitoring:** server-side Sentry (free plan, EU region), and `/up` for kamal-proxy's
@@ -82,3 +83,11 @@ Ship It!'s route.
 kamal-proxy stayed open through 150 s idle, with `response_timeout: 30`, and still echoed
 (`seq` 2) afterwards. It then closed normally with code `1000`. A handshake with a foreign
 `Origin` got `403`. So `response_timeout` needs no change.
+
+## Amendment (2026-12-25, spec 0005 D51): WebSocket ping timing
+
+The server pings every **5 s** and gives up after **3 s** without a pong (never under 1 s,
+D42). A 30 s ping still kept Cloudflare from closing idle sockets, but it could take up to
+60 s, a whole run, to notice a link that dropped silently, and the game kept running. Now a
+silent drop pauses the game within about 8 s; the client also treats 3 s without a message
+as a drop and resumes. The cost is about 12 small frames a minute per connection.

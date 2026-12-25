@@ -4,8 +4,11 @@
   Use the standard library first; each new dependency needs a reason in the PR.
 - Layout:
   - `cmd/server`: the main binary;
-  - `internal/<area>`: one package per concern (`httpapi`, `protocol`, `webui`, later
-    `sim`, `bot`, `game`, `ws`, `store`);
+  - `internal/<area>`: one package per concern: `sim` (the deterministic core),
+    `simrules`, `bot`, `balance`, `level`, `game` (run registry, goroutine per game),
+    `httpapi` (routes, guest sessions, run socket), `api` (generated from
+    `api/openapi.yaml`), `protocol` (WebSocket wire types), `clock`, `config`, `webui`;
+    later `store`;
   - `cmd/balance`: the balance tool, from day 2.
 - `internal/sim` follows the determinism rules in `/AGENTS.md`. The rest of the server is
   where concurrency lives: goroutine per game, `context` for lifetimes, channels between

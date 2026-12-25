@@ -146,6 +146,25 @@ The spec's Decisions (D1-D38) and Trade-offs (T1-T12) are the detailed record; o
 | `sim-auditor`'s scope to widen to `server/internal/bot` by the owner, by hand (spec item 26, T11). **Open**, not on `main` yet. | Guardrails are owner-only (ADR 0003); replays and balance depend on the bot (T12) |
 | The bot uses fixed reaction delays (1 and 30 ticks), not random ones; the check gates only best play (D26, T2, T3). | A random delay needs a second randomness source outside the core, which threatens replay determinism |
 
+## Days 5-6 run phase decisions (PR #29, spec 0005)
+
+The spec's Decisions (D1-D51) and Trade-offs (T1-T10) are the detailed record; only what changes or extends earlier rows, or ADRs, is here. [PR #29](https://github.com/vschetko/ship-it/pull/29)
+
+| Decision | Why |
+|---|---|
+| Changes ADR 0002's 30 s ping: the server pings every 5 s with a 3 s pong timeout, and the client treats 3 s of silence as a drop and resumes (D51). [PR #29](https://github.com/vschetko/ship-it/pull/29) | A silent drop pauses the game within about 8 s, not up to 60 s; the cost is about 12 small frames a minute per connection |
+| Refines Q21 and ADR 0001's backpressure: `seq` counts per run, the game keeps the run's whole message log, and a slow client is closed (4001) and resumes from `seq`, with no snapshots (D5, T1, T2). [PR #29](https://github.com/vschetko/ship-it/pull/29) | One code path and one test suite; a run's log is a few hundred KB at most |
+| An unreachable run (unknown, abandoned, freed, another session's, or `after` too far) is upgraded and closed with 4410, not answered with HTTP 410 (D30). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Browsers can't read a handshake status, and one answer reveals nothing about which ids exist (T5) |
+| Before day 10's rate limits: 128-bit run ids bound to a signed guest cookie; one active run per session, 3 per IP (IPv6 by /64), 200 per server; 20 commands a second per connection (D4, D8, D18, D26, D45). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Without a per-IP cap, one script can hold all 200 slots; players behind one IP share 3 (T6) |
+| REST is contract-first from this slice: `api/openapi.yaml`, `oapi-codegen`, `openapi-typescript` and `openapi-fetch`, with a CI drift check; request validation is hand-written (D3, D42). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Contracts first (ADR 0003); hand-written validation avoids a heavy dependency tree, at the cost of matching each schema change by hand |
+| The level seed is a `seed:` field in the public level YAML, loaded beside `sim.Level`; both samples use 1 (D7, D41). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Golden fingerprints hash `sim.Level`, so they don't change |
+| The live score comes from the server through a read-only `sim.Game.Score()`, sent on every `tick` (D29). [PR #29](https://github.com/vschetko/ship-it/pull/29) | The client can't compute it without hidden tuning |
+| The wire carries a commit's bug type only on `commit_rejected`, `incident_started` and `incident_resolved` (D50). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Those are the moments the game reveals it |
+| `internal/game` stays outside the owner-review zone; `code-review` runs at high effort (D24, T10). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Review zones guard contracts, determinism and guardrails; concurrency is guarded by `-race`, owned goroutines and stricter review |
+| `SESSION_SECRET` comes from the GitHub "production" Environment through the Deploy workflow; the tracked `.kamal/secrets` references it by name, never by value (D25, D49). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Production refuses to start without it, and the file is in git |
+| On a deploy, the client is to show ADR 0002's "Server updated — this run won't count" for close 1001, instead of reconnecting into 4410 and "This run is gone". **Open**: a follow-up client PR (owner, 2026-12-25). | ADR 0002 promises the message; the server already closes with 1001 "server updated" |
+| TanStack Query and Tailwind stay in the planned stack, marked "not adopted yet": spec 0005 calls `openapi-fetch` directly and uses plain CSS (D9) (owner, 2026-12-25). | Decide when a slice needs caching or more styling |
+
 ## Day-1 checks
 
 | Check | Result |
