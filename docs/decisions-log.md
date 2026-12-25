@@ -133,6 +133,19 @@ The spec's Decisions section (D1-D40) is the detailed record; only what changes 
 | `depguard`'s sim-core rule exempts `_test.go` files (D38); `go.yaml.in/yaml/v3` added for strict level loading (D4). | Golden files need file I/O in tests; strict YAML needs the library |
 | A command stamped after End makes `Advance` return an error (D35). | The event log must not depend on how `Advance` calls are split |
 
+## Days 3-4 bot and balance decisions (PR #26, spec 0004)
+
+The spec's Decisions (D1-D38) and Trade-offs (T1-T12) are the detailed record; only what changes or extends earlier rows is here. [PR #26](https://github.com/vschetko/ship-it/pull/26)
+
+| Decision | Why |
+|---|---|
+| Refines the balance acceptance rule: `reasonable` must beat `minimum` on at least 80% of **held-out seeds** (100001 onward; tuning and reports use seeds from 1), with a higher median and a higher mean (D23, D25; spec items 17-18). | Tuning never sees the check seeds, so a level can't pass by being fitted to them; the mean covers tail risk. 80% is about 5 binomial standard deviations clear of chance at 1,000 seeds (T4) |
+| Refines "golden-file changes require a bump": golden files may change **without** an `engine_version` bump on a level retune. Guarded by a `level_sha256` fingerprint in each golden header, a strict golden fixture with a Go-written level, and `scripts/check_golden_bump.py` in CI, which counts `server/go.mod` and `go.sum` as engine changes (D21, D21b, D24, D36). | `EngineVersion` keeps its meaning (the engine changed) and seasons don't restart for level-only edits (T10). Three small mechanisms leave no gap |
+| `-redact` prints only PASS or FAIL for real levels, covers stderr, and names only the level file in errors; decryption is never on in public CI logs (D22, D34). | CI logs are public |
+| `sample-linear` retuned (bug mix style/logic 120/150 to 150/180; penalties style/logic/integration 3/8/12 to 6/16/14); owner signed off on the PR (D27). Check seeds: 699 to 880 per mille. | It failed the check at 699 per mille. Higher penalties make stars harder on this sample; star tuning is day 9 |
+| `sim-auditor`'s scope to widen to `server/internal/bot` by the owner, by hand (spec item 26, T11). **Open**, not on `main` yet. | Guardrails are owner-only (ADR 0003); replays and balance depend on the bot (T12) |
+| The bot uses fixed reaction delays (1 and 30 ticks), not random ones; the check gates only best play (D26, T2, T3). | A random delay needs a second randomness source outside the core, which threatens replay determinism |
+
 ## Day-1 checks
 
 | Check | Result |

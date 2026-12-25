@@ -21,6 +21,17 @@ the PR, and "not recorded" replaces any number the PR doesn't give. These entrie
 
 ## Entries
 
+### #26 — Spec 0004: bot and balance tool, days 3-4 (2026-12-25)
+
+- **Spec:** docs/specs/0004-bot-and-balance.md
+- **Agents used:** `grilling` skill: 21 questions in 3 rounds, plus 6 (Q22-Q27) from a review of the plan for security, AI-first practice and common sense. `test-writer` wrote the red tests for items 1-23 against an API contract the main session fixed first (about 2,400 lines, 9 questions); the machine slept twice so it was resumed twice, and it ran `git stash` once by mistake and dropped the stash at once (nothing lost, checked). The main session wrote item 24's Python tests (test-writer's paths cover only Go tests and testdata), the implementation and the `sample-linear` retune. `code-review` (medium) gave 2 findings, both fixed: balance pipelines could leave out required blocks (D33); `-redact` didn't cover stderr (D34). `sim-auditor` returned PASS at 0063824 with 2 low findings, both fixed in 46db2aa: errors from the pool depended on scheduling (D35); a `go.mod` toolchain bump could ride along with a retune (D36).
+- **Agent-written vs rewritten:** the PR says the code is agent-written. Main-session changes to `test-writer`'s tests: one expectation narrowed to Idle (spec 0003 D12) and a variable named `min` renamed for lint. New main-session tests for the review fixes: 2 loader fixtures, the redacted-stderr test, the lowest-failing-seed test, the toolchain case in the bump check. No share recorded.
+- **Owner interventions:** the grilling answers and the plan review (D1-D27, T1-T12); approval of the spec (2026-12-24); D28-D38 accepted as implemented (2026-12-25); sign-off on the `sample-linear` retune on the PR. Still open: widen `sim-auditor`'s scope to `internal/bot` by hand (spec item 26, T11). Three lines in `.claude/agents/sim-auditor.md`: line 3 description, line 64 `git diff` paths, line 66 lint and test paths. It is not on `main` yet.
+- **Rejected attempts:** tuning against the check seeds (never done; a throwaway probe used report seeds 1-1000 only and was deleted); the first draft of `Score`'s cancellation check (needlessly convoluted).
+- **Time:** not recorded
+- **Session cost:** not recorded
+- **Lessons:** not recorded in the PR. The retune: `sample-linear` failed the check at 699 per mille on the check seeds (seeds 100001-101000), tuned on report seeds 1-1000 only: bug mix style/logic 120/150 to 150/180, penalties style/logic/integration 3/8/12 to 6/16/14. After: 880 per mille on check seeds (873 on report seeds), median 36 vs 14, mean 34.9 vs 13.0. `sample-parallel` unchanged (836 per mille). Trade-off: stars on this sample are harder to earn (reasonable 0-star share 208 to 378 per mille); stars gate nothing on samples, star tuning is day 9.
+
 ### #24 — Spec 0003: simulation core, day 2 (2026-12-24)
 
 - **Spec:** docs/specs/0003-simulation-core.md

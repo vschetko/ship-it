@@ -34,7 +34,7 @@ The setup has to make each of these unlikely, without costing much time per slic
 | 2 | **Spec before code** | `/docs/specs/`, one per slice, approved before work starts |
 | 3 | **The repo is the agent's memory** | `AGENTS.md`, `GLOSSARY.md`, ADRs, specs, the decisions log. Nothing that matters lives only in a conversation |
 | 4 | **Machine-checkable correctness** | Generated types, golden files, the determinism test, the validator, `cmd/balance`, `-race`, Playwright, CI |
-| 5 | **Rules enforced by tools, not prose** | `depguard`/`forbidigo` on `internal/sim`; CI fails if golden files change without an `engine_version` bump; a `PreToolUse` hook enforces file-path rules |
+| 5 | **Rules enforced by tools, not prose** | `depguard`/`forbidigo` on `internal/sim`; golden files change only with an `engine_version` bump or a level retune, and CI fails a retune that carries an engine change; a `PreToolUse` hook enforces file-path rules |
 | 6 | **Contracts before parallel work** | OpenAPI + `tygo` first; parallel worktrees only after that |
 | 7 | **Small, reviewable changes** | One PR per vertical slice; a review checklist for the risky areas |
 | 8 | **Bugs reproducible by design** | The deterministic core (ADR 0001): a seed plus a command log becomes a failing test |

@@ -77,7 +77,8 @@ byte, on any machine (ADR 0001). Inside `internal/sim`:
 - use integer maths only: probabilities in thousandths, durations in ticks;
 - iterate over sorted keys or slices; order same-tick events by a total order (tick, kind, sequence id);
 - the core only computes: it returns events and does no I/O, logging, goroutines, channels or `sync`;
-- changing a golden file needs an `engine_version` bump and a reason in the PR.
+- changing a golden file needs an `engine_version` bump and a reason in the PR, unless only a level was
+  retuned: the golden header's level fingerprint changed and no engine code did (spec 0004 D21, D24).
 
 Lint (`depguard`, `forbidigo`), the AST test in `server/internal/simrules` (no `go`
 statements, floats, channels or `select`) and the determinism test enforce these rules.
