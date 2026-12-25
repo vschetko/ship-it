@@ -1,6 +1,6 @@
 ---
 name: sim-auditor
-description: Audits a diff that touches server/internal/sim or golden files for determinism, against ADR 0001. Use on every such branch or PR, given the base ref.
+description: Audits a diff that touches server/internal/sim, server/internal/bot or golden files for determinism, against ADR 0001. Use on every such branch or PR, given the base ref.
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
@@ -61,9 +61,9 @@ any run? You report findings; the orchestrator fixes them.
 
 1. Record `git status --short`.
 2. List the changed files and hunks:
-   `git diff <base>...HEAD -- server/internal/sim '**/testdata/**'`.
+   `git diff <base>...HEAD -- server/internal/sim server/internal/bot '**/testdata/**'`.
 3. Check every hunk against the rulebook and the hunt list.
-4. Run and quote: `golangci-lint run ./internal/sim/...`, `go test ./internal/sim/...`, and
+4. Run and quote: `golangci-lint run ./internal/sim/... ./internal/bot/...`, `go test ./internal/sim/... ./internal/bot/...`, and
    the determinism test.
 5. Confirm `git status --short` matches step 1.
 
