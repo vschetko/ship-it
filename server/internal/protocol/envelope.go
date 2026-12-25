@@ -12,7 +12,7 @@ const (
 )
 
 // Envelope wraps every message the server sends.
-// Seq counts from 1 per connection, so the client can detect gaps.
+// Seq counts from 1 per run (spec 0005 D5): a client resumes after the last seq it saw.
 // Tick is the simulation tick the message belongs to; 0 outside a run.
 type Envelope[T any] struct {
 	Type    MessageType `json:"type"`

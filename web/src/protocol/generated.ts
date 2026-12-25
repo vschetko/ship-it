@@ -19,7 +19,7 @@ export type MessageType = string;
 export const TypeEcho: MessageType = "echo";
 /**
  * Envelope wraps every message the server sends.
- * Seq counts from 1 per connection, so the client can detect gaps.
+ * Seq counts from 1 per run (spec 0005 D5): a client resumes after the last seq it saw.
  * Tick is the simulation tick the message belongs to; 0 outside a run.
  */
 export interface Envelope<T extends any> {
@@ -33,4 +33,111 @@ export interface Envelope<T extends any> {
  */
 export interface EchoPayload {
   text: string;
+}
+
+//////////
+// source: run.go
+
+/**
+ * Server and client message types.
+ */
+export const TypeRunStarted: MessageType = "run_started"; // first message of every run, seq 1
+/**
+ * Server and client message types.
+ */
+export const TypeTick: MessageType = "tick"; // one per tick, events possibly empty
+/**
+ * Server and client message types.
+ */
+export const TypeCommand: MessageType = "command"; // client → server
+/**
+ * Close codes the server uses on the run socket, besides 1000 (run over, after its last
+ * tick), 1001 (server updated) and 1008 (policy violation: bad message, too big, too many
+ * commands).
+ */
+export const CloseTooSlow = 4001; // the send buffer overflowed: resume from the last seq
+/**
+ * Close codes the server uses on the run socket, besides 1000 (run over, after its last
+ * tick), 1001 (server updated) and 1008 (policy violation: bad message, too big, too many
+ * commands).
+ */
+export const CloseReplaced = 4002; // another connection attached to the same run
+/**
+ * RunStartedPayload describes the run. It carries public fields only.
+ */
+export interface RunStartedPayload {
+  runId: string;
+  level: string;
+  pipeline: Pipeline;
+  endTick: number /* int64 */;
+  /**
+   * TicksPerMinute converts ticks to the 09:00–10:00 game clock.
+   */
+  ticksPerMinute: number /* int64 */;
+}
+/**
+ * Pipeline is the run's pipeline, as the client sent it.
+ */
+export interface Pipeline {
+  blocks: string[];
+  edges: string[][];
+}
+/**
+ * TickPayload holds the engine events of one tick, in their order.
+ */
+export interface TickPayload {
+  events: Event[];
+}
+/**
+ * Event is the wire form of an engine event. Optional fields are omitted when empty.
+ */
+export interface Event {
+  kind: string;
+  commit?: number /* int */;
+  block?: string;
+  attempt?: number /* int */;
+  bug?: string;
+  incident?: number /* int */;
+  reason?: string;
+  result?: Result; // on run_ended
+}
+/**
+ * Result is the outcome of a run. DORA metrics are null when there was nothing to measure.
+ */
+export interface Result {
+  score: number /* int */;
+  stars: number /* int */;
+  deploys: number /* int */;
+  revertedDeploys: number /* int */;
+  rejected: number /* int */;
+  dropped: number /* int */;
+  downtimeMinutes: number /* int */;
+  bugsInProd: { [key: string]: number /* int */};
+  caught: { [key: string]: number /* int */};
+  deployFrequency: number /* int */;
+  leadTimeMinutes?: number /* int */;
+  changeFailureRate?: number /* int */;
+  timeToRestoreMinutes?: number /* int */;
+}
+/**
+ * CommandPayload is a player action. The server stamps the tick it applies at (the next
+ * one); the result arrives as engine events (retry, rollback or command_rejected).
+ */
+export interface CommandPayload {
+  kind: string; // "retry" or "rollback"
+  job?: JobID; // for retry
+}
+/**
+ * JobID names a job: one block of one commit.
+ */
+export interface JobID {
+  commit: number /* int */;
+  block: string;
+}
+/**
+ * ClientMessage is what the client sends. It has no seq or tick: the server stamps both.
+ */
+export interface ClientMessage {
+  type: MessageType;
+  payload: CommandPayload;
 }
