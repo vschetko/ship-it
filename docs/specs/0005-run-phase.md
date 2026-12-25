@@ -5,7 +5,7 @@
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
   Q21, Q32, Q36, Q41, Q42, Q43; specs 0003 (engine) and 0004 (bot); grilling session of
-  2026-12-25 (decisions D1–D43 below)
+  2026-12-25 (decisions D1–D49 below)
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
@@ -253,6 +253,12 @@ security, AI-first and common-sense review before the draft.
 | D41 | Both samples use `seed: 1` |
 | D42 | `oapi-codegen` runs as `go run …@v2.9.0` from its `go:generate` line (not in `go.mod`); request validation is hand-written against the schema, each rule pinned by a test; an npm `overrides` entry lets `openapi-typescript` use TypeScript 6; the pong timeout is at least 1 s |
 | D43 | The DORA metrics keep tygo's optional `number` type although the JSON sends `null`; readers handle both |
+| D44 | A retry whose `job.block` isn't a block kind closes with 1008 before it reaches the game: the engine would echo it in `command_rejected`, and the run's log would keep it (six times larger once JSON-escaped) for 5 minutes after the end. A known kind outside the pipeline, and a retry without a job (D34), still reach the engine. From the review of PR #29 |
+| D45 | The per-IP cap keys an IPv4 address (IPv4-mapped included) on the whole address and an IPv6 address on its /64, from `CF-Connecting-IP` or the connection's address; anything unparsable shares one key. The key is never logged. From the review of PR #29 |
+| D46 | One rollback in flight: the store blocks a second send synchronously and disables the button until the rollback's event or its `command_rejected` arrives, or the connection is lost. A rejected retry doesn't clear it. The button isn't locked for the whole incident: a clean deploy after the buggy one needs two rollbacks. From the review of PR #29 |
+| D47 | The live source's 30 s resume window is a timer from the first drop: on expiry it closes a reconnect still in CONNECTING and reports `gone`. From the review of PR #29 |
+| D48 | The live source defaults to an absolute `ws:`/`wss:` URL for `/ws` on this origin: relative WebSocket URLs throw in browsers that Vite's default build target includes. From the review of PR #29 |
+| D49 | The Deploy workflow exports `SESSION_SECRET` from the GitHub "production" Environment to Kamal; `.kamal/secrets` references the variable by name, never the value (owner edits it). A script test checks every `env.secret` in `config/deploy.yml` is exported. From the review of PR #29 |
 
 ## Trade-offs
 

@@ -1,7 +1,7 @@
 // Spec 0005 item 35: the live event source.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerMessage } from '../protocol/messages';
-import { liveSource } from './liveSource';
+import { defaultSocketUrl, liveSource } from './liveSource';
 import type { SourceStatus } from './source';
 import { FakeWebSocket } from './testdata/fakeWebSocket';
 import { runStarted, tick } from './testdata/messages';
@@ -26,17 +26,29 @@ function subscribe(url?: string) {
 }
 
 const sockets = () => FakeWebSocket.instances.length;
+/** The default socket URL in jsdom (http://localhost:3000). */
+const base = `ws://${location.host}/ws`;
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe('liveSource (item 35)', () => {
   it('connects from seq 0, reports connected and delivers messages', () => {
     const { messages, statuses } = subscribe();
-    expect(FakeWebSocket.last.url).toBe('/ws?run=abc&after=0');
+    expect(FakeWebSocket.last.url).toBe(`${base}?run=abc&after=0`);
     FakeWebSocket.last.serverOpens();
     FakeWebSocket.last.serverSends(runStarted());
     FakeWebSocket.last.serverSends(tick(0));
     expect(statuses.at(-1)).toBe('connected');
     expect(messages).toEqual([runStarted(), tick(0)]);
+  });
+
+  it.each([
+    ['http:', 'shipit.example', 'ws://shipit.example/ws'],
+    ['https:', 'shipit.example', 'wss://shipit.example/ws'],
+    ['http:', 'localhost:5173', 'ws://localhost:5173/ws'],
+  ])('defaults to an absolute URL on this origin (%s //%s)', (protocol, host, want) => {
+    // Relative WebSocket URLs throw in browsers older than 2024, which Vite's default
+    // build target still includes (review of PR #29).
+    expect(defaultSocketUrl({ protocol, host })).toBe(want);
   });
 
   it('uses the url it is given', () => {
@@ -55,7 +67,7 @@ describe('liveSource (item 35)', () => {
     expect(sockets()).toBe(1);
     await wait(1);
     expect(sockets()).toBe(2);
-    expect(FakeWebSocket.last.url).toBe('/ws?run=abc&after=2');
+    expect(FakeWebSocket.last.url).toBe(`${base}?run=abc&after=2`);
     FakeWebSocket.last.serverOpens();
     expect(statuses.at(-1)).toBe('connected');
     FakeWebSocket.last.serverSends(tick(0));
@@ -70,7 +82,7 @@ describe('liveSource (item 35)', () => {
     FakeWebSocket.last.serverCloses(4001);
     expect(statuses.at(-1)).toBe('reconnecting');
     await wait(250);
-    expect(FakeWebSocket.last.url).toBe('/ws?run=abc&after=1');
+    expect(FakeWebSocket.last.url).toBe(`${base}?run=abc&after=1`);
   });
 
   it('backs off 250, 500, 1000, 2000, then 4000 ms, and counts a failed handshake as a drop', async () => {
@@ -134,6 +146,31 @@ describe('liveSource (item 35)', () => {
     await wait(60_000);
     expect(statuses.at(-1)).toBe(status);
     expect(sockets()).toBe(1);
+  });
+
+  it('reports gone 30 s after a drop even if a reconnect never opens or closes', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1006);
+    await wait(250); // the reconnect attempt starts and then hangs in CONNECTING
+    expect(sockets()).toBe(2);
+    await wait(29_000);
+    expect(statuses.at(-1)).toBe('reconnecting');
+    await wait(1_000);
+    expect(statuses.at(-1)).toBe('gone');
+    expect(FakeWebSocket.last.closedByClient).toBe(true);
+    await wait(60_000);
+    expect(sockets()).toBe(2);
+  });
+
+  it('clears the deadline once a reconnect opens', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1006);
+    await wait(250);
+    FakeWebSocket.last.serverOpens();
+    await wait(60_000);
+    expect(statuses.at(-1)).toBe('connected');
   });
 
   it('sends a command', () => {

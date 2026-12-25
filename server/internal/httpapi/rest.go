@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 
@@ -198,16 +199,32 @@ func simPipeline(p oapi.Pipeline) sim.Pipeline {
 	return out
 }
 
-// clientIP is Cloudflare's CF-Connecting-IP, else the connection's address. The header is
-// trustworthy because the server is reachable only through the Cloudflare tunnel (T6). It
-// counts runs per address and is never logged.
+// clientIP is the key the per-IP cap counts runs under (spec 0005 item 14, D45): the
+// client's address from Cloudflare's CF-Connecting-IP, else the connection's. The header is
+// trustworthy because the server is reachable only through the Cloudflare tunnel (T6).
+//
+// An IPv4 address (IPv4-mapped IPv6 included) is its own key; an IPv6 address is keyed on
+// its /64, the block one host usually holds, so a host can't escape the cap by rotating
+// addresses inside it. Anything unparsable shares the one key "invalid": junk never buys
+// extra slots. The key is never logged.
 func clientIP(r *http.Request) string {
-	if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
-		return ip
+	raw := r.Header.Get("CF-Connecting-IP")
+	if raw == "" {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			return invalidIP
+		}
+		raw = host
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	addr, err := netip.ParseAddr(raw)
 	if err != nil {
-		return r.RemoteAddr
+		return invalidIP
 	}
-	return host
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr, 64).Masked().String()
 }
+
+const invalidIP = "invalid"

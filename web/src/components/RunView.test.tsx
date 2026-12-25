@@ -103,6 +103,25 @@ describe('RunView', () => {
     expect(button()).not.toBeInTheDocument();
   });
 
+  it('sends one rollback for a double click, and works again after the rollback event', () => {
+    const { emit, send } = show();
+    emit(
+      tick(0, [
+        { kind: 'commit_deployed', commit: 1 },
+        { kind: 'commit_deployed', commit: 2 },
+        { kind: 'incident_started', commit: 1, incident: 1 },
+      ]),
+    );
+    const button = screen.getByRole('button', { name: 'Roll back' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(send).toHaveBeenCalledTimes(1);
+    // The rollback reverted the clean deploy #2; the incident from #1 is still active.
+    emit(tick(1, [{ kind: 'rollback', commit: 2 }]));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll back' }));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it('shows Reconnecting… while reconnecting', () => {
     const { report } = show();
     expect(screen.queryByText(/Reconnecting…/)).not.toBeInTheDocument();

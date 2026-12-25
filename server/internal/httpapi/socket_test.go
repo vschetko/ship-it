@@ -550,3 +550,50 @@ func TestShutdownRaceWithNewConnections(t *testing.T) { // item 30
 		}
 	}
 }
+
+func TestRetryOfAnUnknownBlockClosesWith1008(t *testing.T) { // item 20 (review of PR #29)
+	cases := map[string]string{
+		"unknown kind":   "teleport",
+		"oversized junk": strings.Repeat("<", 4000),
+	}
+	for name, block := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctx := testContext(t)
+			a := newAPI(t, game.Config{})
+			_, r, s := a.liveRun(ctx)
+			// Built by hand: json.Marshal would escape '<' as \u003c, six times the size. A
+			// client sends it raw, and the server's encoder is what multiplies it.
+			cmd := `{"type":"command","payload":{"kind":"retry","job":{"commit":1,"block":"` + block + `"}}}`
+			if len(cmd) > maxMessageBytes {
+				t.Fatalf("test message is %d bytes, over the 4 KiB limit", len(cmd))
+			}
+			s.write(ctx, websocket.MessageText, cmd)
+			if code, _ := s.closed(); code != websocket.StatusPolicyViolation {
+				t.Errorf("close %v, want 1008", code)
+			}
+			rec, ok := a.reg.Record(r.ID)
+			if !ok {
+				t.Fatal("no record of the run")
+			}
+			if len(rec.Commands) != 0 {
+				t.Errorf("commands %+v reached the engine", rec.Commands)
+			}
+			for _, m := range rec.Messages {
+				if strings.Contains(string(m), block) || strings.Contains(string(m), `\u003c\u003c`) {
+					t.Fatalf("the run's log holds the client's block: %.80s…", m)
+				}
+			}
+		})
+	}
+}
+
+func TestEngineStillJudgesKnownBlocksAndJoblessRetries(t *testing.T) { // items 19, 20 (D34)
+	ctx := testContext(t)
+	a := newAPI(t, game.Config{})
+	_, _, s := a.liveRun(ctx)
+	// canary is a known block kind but not in sample-linear's pipeline.
+	s.write(ctx, websocket.MessageText, `{"type":"command","payload":{"kind":"retry","job":{"commit":1,"block":"canary"}}}`)
+	s.until("command_rejected")
+	s.write(ctx, websocket.MessageText, `{"type":"command","payload":{"kind":"retry"}}`)
+	s.until("command_rejected")
+}

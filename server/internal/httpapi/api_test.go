@@ -423,3 +423,51 @@ func TestLogsHoldNoCookieOrIP(t *testing.T) { // item 32
 		}
 	}
 }
+
+func TestPerIPCapKeysIPv6OnItsSlash64(t *testing.T) { // item 14, T6 (review of PR #29)
+	a := newAPI(t, game.Config{})
+	start := func(ip string) reply {
+		t.Helper()
+		return a.post(linearRun, a.guest(), map[string]string{"CF-Connecting-IP": ip})
+	}
+	for _, ip := range []string{"2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2:ffff:ffff:ffff:ffff"} {
+		if r := start(ip); r.status != http.StatusCreated {
+			t.Fatalf("%s: status %d, want 201", ip, r.status)
+		}
+	}
+	wantProblem(t, start("2001:db8:1:2:abcd::9"), http.StatusTooManyRequests)
+	if r := start("2001:db8:1:3::1"); r.status != http.StatusCreated {
+		t.Errorf("another /64: status %d, want 201", r.status)
+	}
+	// IPv4 keys on the whole address; an IPv4-mapped IPv6 address is the same IPv4 host.
+	for _, ip := range []string{"198.51.100.20", "::ffff:198.51.100.20", "198.51.100.20"} {
+		if r := start(ip); r.status != http.StatusCreated {
+			t.Fatalf("%s: status %d, want 201", ip, r.status)
+		}
+	}
+	wantProblem(t, start("::ffff:198.51.100.20"), http.StatusTooManyRequests)
+	if r := start("198.51.100.21"); r.status != http.StatusCreated {
+		t.Errorf("the next IPv4 address: status %d, want 201", r.status)
+	}
+}
+
+func TestClientIPKey(t *testing.T) { // item 14 (review of PR #29)
+	for _, c := range []struct{ header, remote, want string }{
+		{"203.0.113.5", "10.0.0.1:1234", "203.0.113.5"},
+		{"2001:db8:a:b:c:d:e:f", "", "2001:db8:a:b::/64"},
+		{"::ffff:203.0.113.5", "", "203.0.113.5"},
+		{"", "203.0.113.6:5555", "203.0.113.6"},
+		{"", "[2001:db8:a:b::1]:5555", "2001:db8:a:b::/64"},
+		{"not an ip", "203.0.113.7:1", "invalid"},
+		{"", "garbage", "invalid"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.remote
+		if c.header != "" {
+			r.Header.Set("CF-Connecting-IP", c.header)
+		}
+		if got := clientIP(r); got != c.want {
+			t.Errorf("header %q remote %q: key %q, want %q", c.header, c.remote, got, c.want)
+		}
+	}
+}

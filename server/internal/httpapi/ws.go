@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/vschetko/ship-it/server/internal/game"
 	"github.com/vschetko/ship-it/server/internal/protocol"
+	"github.com/vschetko/ship-it/server/internal/sim"
 )
 
 const (
@@ -202,6 +204,13 @@ func (s *Server) readCommand(ctx context.Context, c *websocket.Conn, gc *game.Co
 	}
 	if msg.Type != protocol.TypeCommand || (msg.Payload.Kind != "retry" && msg.Payload.Kind != "rollback") {
 		return websocket.StatusPolicyViolation, "not a command"
+	}
+	// A block that isn't a block kind is junk: the engine would echo it in command_rejected,
+	// and the run's log would keep it (six times larger once JSON-escaped) for 5 minutes
+	// after the end. A known kind outside the pipeline, or a retry without a job, still goes
+	// to the engine, which rejects it (D34, D44).
+	if j := msg.Payload.Job; j != nil && !slices.Contains(sim.BlockOrder(), sim.BlockKind(j.Block)) {
+		return websocket.StatusPolicyViolation, "unknown block"
 	}
 	switch err := gc.Send(msg.Payload); {
 	case errors.Is(err, game.ErrTooManyCommands):

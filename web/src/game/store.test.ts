@@ -80,6 +80,58 @@ describe('useRunStore (item 36)', () => {
     ]);
   });
 
+  it('allows one rollback in flight', () => {
+    const f = fakeSource();
+    state().attach(f.source);
+    f.report('connected');
+    f.emit(runStarted());
+    state().rollback();
+    state().rollback(); // a double click, before any re-render
+    expect(f.send).toHaveBeenCalledTimes(1);
+    expect(state().rollbackPending).toBe(true);
+  });
+
+  it.each([
+    ['a rollback event', tick(0, [{ kind: 'rollback', commit: 1 }])],
+    [
+      "a rollback's command_rejected",
+      tick(0, [{ kind: 'command_rejected', reason: 'no live deploy to roll back' }]),
+    ],
+  ])('clears the rollback in flight on %s', (_, message) => {
+    const f = fakeSource();
+    state().attach(f.source);
+    f.report('connected');
+    f.emit(runStarted());
+    state().rollback();
+    f.emit(message);
+    expect(state().rollbackPending).toBe(false);
+    state().rollback();
+    expect(f.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the rollback in flight on a retry's command_rejected", () => {
+    const f = fakeSource();
+    state().attach(f.source);
+    f.report('connected');
+    f.emit(runStarted());
+    state().rollback();
+    f.emit(
+      tick(0, [
+        { kind: 'command_rejected', commit: 4, block: 'unit', reason: 'no failed job to retry' },
+      ]),
+    );
+    expect(state().rollbackPending).toBe(true);
+  });
+
+  it('clears the rollback in flight when the connection is lost', () => {
+    const f = fakeSource();
+    state().attach(f.source);
+    f.report('connected');
+    state().rollback();
+    f.report('reconnecting');
+    expect(state().rollbackPending).toBe(false);
+  });
+
   it('closes its source on detach', () => {
     const f = fakeSource();
     state().attach(f.source);

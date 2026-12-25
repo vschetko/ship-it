@@ -15,15 +15,15 @@ import (
 // run is one game. Its goroutine (loop) owns every field below the line; other goroutines
 // reach them only through reqs, which loop executes one at a time.
 type run struct {
-	reg                 *Registry
-	id, session, ip     string
-	level               string
-	state               state // guarded by reg.mu
-	reqs                chan func(*run)
-	abandon             chan struct{} // closed by the registry: a newer run replaced this one
-	exited              chan struct{} // closed when loop returns
-	file                level.File
-	pipeline            sim.Pipeline
+	reg             *Registry
+	id, session, ip string
+	level           string
+	state           state // guarded by reg.mu
+	reqs            chan func(*run)
+	abandon         chan struct{} // closed by the registry: a newer run replaced this one
+	exited          chan struct{} // closed when loop returns
+	file            level.File
+	pipeline        sim.Pipeline
 	// ---- owned by loop ----
 	g        *sim.Game
 	st       state // loop's copy of state

@@ -15,9 +15,17 @@ export interface LiveSourceOptions {
   WebSocketImpl?: typeof WebSocket;
 }
 
+/**
+ * The absolute ws: or wss: URL of /ws on this origin. Relative WebSocket URLs throw in
+ * browsers older than 2024, which Vite's default build target still includes.
+ */
+export function defaultSocketUrl(loc: Pick<Location, 'protocol' | 'host'> = location): string {
+  return `${loc.protocol === 'https:' ? 'wss:' : 'ws:'}//${loc.host}/ws`;
+}
+
 export function liveSource({
   runId,
-  url = '/ws',
+  url = defaultSocketUrl(),
   WebSocketImpl = WebSocket,
 }: LiveSourceOptions): RunSource {
   let socket: WebSocket | null = null;
@@ -25,14 +33,22 @@ export function liveSource({
   let attempt = 0;
   let droppedAt: number | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Ends the resume window even if a reconnect hangs in CONNECTING and never closes.
+  let deadline: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
   let onMessage: (message: ServerMessage) => void = () => {};
   let onStatus: (status: SourceStatus) => void = () => {};
+
+  const clearDeadline = () => {
+    if (deadline !== null) clearTimeout(deadline);
+    deadline = null;
+  };
 
   const stop = (status?: SourceStatus) => {
     closed = true;
     if (timer !== null) clearTimeout(timer);
     timer = null;
+    clearDeadline();
     if (status) onStatus(status);
   };
 
@@ -44,6 +60,7 @@ export function liveSource({
       if (closed || socket !== ws) return;
       attempt = 0;
       droppedAt = null;
+      clearDeadline();
       onStatus('connected');
     };
     ws.onmessage = (e: MessageEvent) => {
@@ -60,7 +77,15 @@ export function liveSource({
       if (e.code === CloseReplaced || e.code === CloseGone) return stop('gone');
       // Any other close, or a failed handshake (1006): resume from the last seq.
       const now = Date.now();
-      droppedAt ??= now;
+      if (droppedAt === null) {
+        droppedAt = now;
+        deadline = setTimeout(() => {
+          const pending = socket;
+          socket = null;
+          stop('gone');
+          pending?.close();
+        }, resumeWindowMs);
+      }
       const delay = backoffMs[Math.min(attempt, backoffMs.length - 1)] ?? 4000;
       if (now + delay - droppedAt > resumeWindowMs) return stop('gone');
       attempt++;

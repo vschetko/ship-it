@@ -27,6 +27,7 @@ export function RunView({ level, onLeave }: Props) {
   const status = useRunStore((s) => s.status);
   const retry = useRunStore((s) => s.retry);
   const rollback = useRunStore((s) => s.rollback);
+  const rollbackPending = useRunStore((s) => s.rollbackPending);
 
   const cost = (kind: string) => level?.blocks.find((b) => b.kind === kind)?.runners ?? 1;
   const inUse = Object.entries(run.blocks).reduce(
@@ -78,7 +79,7 @@ export function RunView({ level, onLeave }: Props) {
       {run.activeIncidents.length > 0 && (
         <div className="banner banner-bad" role="alert">
           <p>Incident in prod! Users are affected.</p>
-          <button type="button" onClick={rollback}>
+          <button type="button" onClick={rollback} disabled={rollbackPending}>
             Roll back
           </button>
         </div>

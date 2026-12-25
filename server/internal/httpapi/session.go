@@ -17,8 +17,8 @@ const (
 	cookieName    = "shipit_guest"
 	cookieVersion = 1
 	cookieMaxAge  = 30 * 24 * time.Hour
-	sessionIDLen  = 16                      // 128 bits
-	cookieBodyLen = 1 + sessionIDLen + 8    // version, session id, issue time (Unix seconds)
+	sessionIDLen  = 16                   // 128 bits
+	cookieBodyLen = 1 + sessionIDLen + 8 // version, session id, issue time (Unix seconds)
 	cookieLen     = cookieBodyLen + sha256.Size
 )
 
