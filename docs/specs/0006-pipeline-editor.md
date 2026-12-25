@@ -48,14 +48,16 @@ files the owner reviews or settings only the owner changes.
    - `bad_connection` connections are ignored by every other rule;
    - a block in a `cycle` gets no `not_connected`, and paths may pass through a cycle, so the
      blocks around it aren't blamed for it;
+   - a block that start can't reach still gets `not_connected` when what leads into it is a
+     cycle: fixing the cycle wouldn't connect it (D29);
    - when Prod isn't placed, no block is reported for having no path to it;
    - when Prod is the only block placed, it gets no `not_connected`: the missing blocks say
      it all, and an untouched canvas shows no red (D26);
    - a Canary that has `not_connected` or is in a `cycle` gets no `canary_not_last`;
    - a `not_available` block gets no `too_many_runners`.
 6. **Fixed order**: errors come in the table's order; within a code, by the engine's block
-   order, then by the connection's place in the request. The same request always gives the
-   same bytes.
+   order, then by the connection's place in the request. Within one error, blocks are in block
+   order and connections in request order (D30). The same request always gives the same bytes.
 7. **Messages** are plain words using the UI's block names (e.g. "Integration tests can't
    reach Prod deploy"). They never quote unrecognised names from the request, and never
    mention hidden tuning.
@@ -69,14 +71,15 @@ files the owner reviews or settings only the owner changes.
 9. **Validate** (D3): `POST /api/levels/{id}/validate` with a pipeline answers 200
    `{valid, errors}` whether or not the pipeline is valid; `valid` is true exactly when
    `errors` is empty. An unknown level is 404. The request rules are spec 0005 item 9's: JSON
-   only (415), at most 16 KiB (413), matching the schema (400 naming the field). It creates no
-   run and counts towards no limit.
+   only (415), at most 16 KiB (413), matching the schema (400 naming the field, before the
+   level is looked up: D30). It creates no run and counts towards no limit.
 10. **Start** (D5, D19): `POST /api/runs` applies the same validator. An invalid pipeline gets
-    422 with the errors in the problem's `errors`, creates no run, and leaves the session's
-    previous run alone.
+    422 with the errors in the problem's `errors`, `field: "pipeline"` and a general `detail`
+    (D30), creates no run, and leaves the session's previous run alone.
 11. **Level files** (D5): the loader refuses a level whose `minimum`, `reasonable` or other
     balance pipeline breaks a rule, naming the file, the pipeline and the first error. This
-    replaces its own required-block check.
+    replaces its own required-block check. Since `minimum` may use only required blocks (spec
+    0004), a level that doesn't require both Build and Prod deploy can't load (D28).
 12. **Block numbers** (D27): the loader refuses a block with under 1 minute or under 1 runner.
     Today it accepts 0, which the contract forbids and the engine refuses only once the block
     is used, so item 8 wouldn't hold.
@@ -173,7 +176,8 @@ test.
 ## Decisions (owner, 2026-12-26)
 
 D1–D25 are the grilling session's Q1–Q25, all accepted as recommended. D26 and D27 came up
-while drafting and are approved with this spec.
+while drafting and are approved with this spec. D28–D31 answer questions `test-writer` raised
+while writing the red tests.
 
 | # | Decision |
 |---|---|
@@ -204,6 +208,10 @@ while drafting and are approved with this spec.
 | D25 | The owner merges or closes PR #30 before the implementation |
 | D26 | An untouched canvas reports only missing blocks: a lone Prod gets no `not_connected` |
 | D27 | The loader refuses blocks with under 1 minute or under 1 runner |
+| D28 | A level that doesn't require both Build and Prod deploy can't load, because its `minimum` pipeline breaks a rule; no separate check |
+| D29 | A block that start can't reach is reported even when a cycle leads into it; the cycle's own blocks get only `cycle` |
+| D30 | Inside one error: block order, then request order. The 422 keeps `field: "pipeline"` with a general `detail`. A malformed body is 400 even when the level is unknown |
+| D31 | Three existing tests (two in `level_test.go`, one in `api_test.go`) expect wording from before the validator; the implementation updates the wording only, and the PR lists the changes |
 
 ## Trade-offs
 
