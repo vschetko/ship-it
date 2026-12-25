@@ -7,6 +7,11 @@ import type { RunSource, SourceStatus } from './source';
 export const backoffMs = [250, 500, 1000, 2000, 4000];
 /** How long after a drop the source keeps trying before it reports gone. */
 export const resumeWindowMs = 30_000;
+/**
+ * How long a connected socket may stay silent before it counts as dropped. The server sends
+ * a tick every 100 ms, so 3 s of silence means a dead link the browser hasn't noticed (D51).
+ */
+export const silenceMs = 3_000;
 
 export interface LiveSourceOptions {
   runId: string;
@@ -35,6 +40,7 @@ export function liveSource({
   let timer: ReturnType<typeof setTimeout> | null = null;
   // Ends the resume window even if a reconnect hangs in CONNECTING and never closes.
   let deadline: ReturnType<typeof setTimeout> | null = null;
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
   let onMessage: (message: ServerMessage) => void = () => {};
   let onStatus: (status: SourceStatus) => void = () => {};
@@ -44,12 +50,49 @@ export function liveSource({
     deadline = null;
   };
 
+  const clearWatchdog = () => {
+    if (watchdog !== null) clearTimeout(watchdog);
+    watchdog = null;
+  };
+
   const stop = (status?: SourceStatus) => {
     closed = true;
     if (timer !== null) clearTimeout(timer);
     timer = null;
     clearDeadline();
+    clearWatchdog();
     if (status) onStatus(status);
+  };
+
+  // The connection is gone: resume from the last seq, within the resume window.
+  const drop = () => {
+    clearWatchdog();
+    const now = Date.now();
+    if (droppedAt === null) {
+      droppedAt = now;
+      deadline = setTimeout(() => {
+        const pending = socket;
+        socket = null;
+        stop('gone');
+        pending?.close();
+      }, resumeWindowMs);
+    }
+    const delay = backoffMs[Math.min(attempt, backoffMs.length - 1)] ?? 4000;
+    if (now + delay - droppedAt > resumeWindowMs) return stop('gone');
+    attempt++;
+    onStatus('reconnecting');
+    timer = setTimeout(connect, delay);
+  };
+
+  // Restarted on open and on every message; on expiry the silent socket is dropped.
+  const watch = (ws: WebSocket) => {
+    clearWatchdog();
+    watchdog = setTimeout(() => {
+      if (closed || socket !== ws) return;
+      socket = null; // its close event, when it comes, is ignored
+      ws.close();
+      drop();
+    }, silenceMs);
   };
 
   const connect = () => {
@@ -61,10 +104,12 @@ export function liveSource({
       attempt = 0;
       droppedAt = null;
       clearDeadline();
+      watch(ws);
       onStatus('connected');
     };
     ws.onmessage = (e: MessageEvent) => {
       if (closed || socket !== ws) return;
+      watch(ws);
       const message = JSON.parse(String(e.data)) as ServerMessage;
       if (message.seq <= lastSeq) return; // already delivered before a reconnect
       lastSeq = message.seq;
@@ -73,24 +118,11 @@ export function liveSource({
     ws.onclose = (e: CloseEvent) => {
       if (closed || socket !== ws) return;
       socket = null;
+      clearWatchdog();
       if (e.code === 1000) return stop('ended');
       if (e.code === CloseReplaced || e.code === CloseGone) return stop('gone');
       // Any other close, or a failed handshake (1006): resume from the last seq.
-      const now = Date.now();
-      if (droppedAt === null) {
-        droppedAt = now;
-        deadline = setTimeout(() => {
-          const pending = socket;
-          socket = null;
-          stop('gone');
-          pending?.close();
-        }, resumeWindowMs);
-      }
-      const delay = backoffMs[Math.min(attempt, backoffMs.length - 1)] ?? 4000;
-      if (now + delay - droppedAt > resumeWindowMs) return stop('gone');
-      attempt++;
-      onStatus('reconnecting');
-      timer = setTimeout(connect, delay);
+      drop();
     };
   };
 

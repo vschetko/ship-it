@@ -262,7 +262,9 @@ public.
 
 Every WebSocket message uses one envelope, `{type, seq, tick, payload}`. A tick is
 **100 ms**; commands take effect at the next tick, and the log records that tick. The server
-pings every 30 s (Cloudflare closes idle WebSockets). The handshake checks `Origin`.
+pings every 5 s and gives up after 3 s without a pong, which keeps Cloudflare from closing
+idle WebSockets and notices a silent drop within about 8 s (spec 0005 D51). The handshake
+checks `Origin`.
 
 ## Architecture in one paragraph
 

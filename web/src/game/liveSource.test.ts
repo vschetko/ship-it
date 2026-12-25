@@ -169,8 +169,39 @@ describe('liveSource (item 35)', () => {
     FakeWebSocket.last.serverCloses(1006);
     await wait(250);
     FakeWebSocket.last.serverOpens();
-    await wait(60_000);
+    // Messages keep flowing, so only the 30 s deadline could end this connection.
+    for (let t = 0; t < 30; t++) {
+      await wait(2_000);
+      FakeWebSocket.last.serverSends(tick(t));
+    }
+    expect(sockets()).toBe(2);
     expect(statuses.at(-1)).toBe('connected');
+  });
+
+  it('reconnects when no message arrives for 3 s while connected (D51)', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverSends(runStarted());
+    for (let t = 0; t < 10; t++) {
+      await wait(2_000); // a message every 2 s keeps the link alive
+      FakeWebSocket.last.serverSends(tick(t));
+    }
+    expect(sockets()).toBe(1);
+    await wait(2_999);
+    expect(sockets()).toBe(1);
+    await wait(1);
+    expect(FakeWebSocket.instances[0]?.closedByClient).toBe(true);
+    expect(statuses.at(-1)).toBe('reconnecting');
+    await wait(250);
+    expect(sockets()).toBe(2);
+    expect(FakeWebSocket.last.url).toBe(`${base}?run=abc&after=11`);
+  });
+
+  it('runs no watchdog before the socket opens', async () => {
+    const { statuses } = subscribe();
+    await wait(10_000);
+    expect(sockets()).toBe(1);
+    expect(statuses.at(-1)).toBe('connecting');
   });
 
   it('sends a command', () => {

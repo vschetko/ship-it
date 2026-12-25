@@ -46,9 +46,10 @@ type pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// keepAlive pings every interval until ctx ends or a ping fails. Cloudflare closes
-// WebSockets that are idle for about 100 s (ADR 0002).
-func keepAlive(ctx context.Context, p pinger, interval time.Duration) error {
+// keepAlive pings every interval until ctx ends or a ping fails: no pong within timeout
+// means the link is gone. Cloudflare closes WebSockets that are idle for about 100 s
+// (ADR 0002).
+func keepAlive(ctx context.Context, p pinger, interval, timeout time.Duration) error {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -56,9 +57,8 @@ func keepAlive(ctx context.Context, p pinger, interval time.Duration) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-			// The pong may take as long as the interval, but never less than a second: a busy
-			// machine must not drop a healthy client.
-			pingCtx, cancel := context.WithTimeout(ctx, max(interval, time.Second))
+			// Never less than a second: a busy machine must not drop a healthy client (D42).
+			pingCtx, cancel := context.WithTimeout(ctx, max(timeout, time.Second))
 			err := p.Ping(pingCtx)
 			cancel()
 			if err != nil {
@@ -137,7 +137,7 @@ func (s *Server) play(parent context.Context, c *websocket.Conn, gc *game.Conn) 
 		pumps.Wait()
 	}()
 	pumps.Go(func() {
-		if err := keepAlive(ctx, c, s.pingInterval); err != nil && ctx.Err() == nil {
+		if err := keepAlive(ctx, c, s.pingInterval, s.pongTimeout); err != nil && ctx.Err() == nil {
 			s.log.Info("websocket ping failed", slog.String("err", err.Error()))
 			cancel()
 		}

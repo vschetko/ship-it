@@ -17,6 +17,13 @@ var wireKinds = map[sim.EventKind]bool{
 	sim.EvRetry: true, sim.EvCommandRejected: true, sim.EvRunEnded: true,
 }
 
+// revealsBug lists the events on which the game shows a commit's bug type: a block caught
+// it, or it reached prod. Everywhere else the bug stays hidden from the wire (D50), so the
+// browser's network tab can't tell a buggy commit before the game does.
+var revealsBug = map[sim.EventKind]bool{
+	sim.EvCommitRejected: true, sim.EvIncidentStarted: true, sim.EvIncidentResolved: true,
+}
+
 // WireEvent maps an engine event to the wire. The engine's seq and tick are dropped: the
 // envelope carries the tick, and the wire's order is the engine's order.
 func WireEvent(e sim.Event) (protocol.Event, error) {
@@ -25,7 +32,10 @@ func WireEvent(e sim.Event) (protocol.Event, error) {
 	}
 	w := protocol.Event{
 		Kind: string(e.Kind), Commit: int(e.Commit), Block: string(e.Block), Attempt: e.Attempt,
-		Bug: string(e.Bug), Incident: e.Incident, Reason: e.Reason,
+		Incident: e.Incident, Reason: e.Reason,
+	}
+	if revealsBug[e.Kind] {
+		w.Bug = string(e.Bug)
 	}
 	if e.Result != nil {
 		r := WireResult(*e.Result)

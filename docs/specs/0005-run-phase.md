@@ -5,7 +5,7 @@
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
   Q21, Q32, Q36, Q41, Q42, Q43; specs 0003 (engine) and 0004 (bot); grilling session of
-  2026-12-25 (decisions D1–D49 below)
+  2026-12-25 (decisions D1–D51 below)
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
@@ -117,7 +117,10 @@ changes; the exact change is drafted in the PR.
 
 ### E. Disconnect, resume, slow clients
 
-23. **Pause** (D5, Q21): when the owner's connection drops, the clock stops at once.
+23. **Pause** (D5, Q21, D51): when the owner's connection drops, the clock stops at once. A
+    link that drops silently is noticed within about 8 s: the server pings every 5 s and
+    gives up after 3 s without a pong; the client drops a connection that has been silent
+    for 3 s and resumes.
 24. **Resume**: reattaching within 30 s with `after=<last seq seen>` re-sends every message
     after it, in order, then the clock restarts with no countdown (D11). A client that
     reattaches with `after=0` gets the whole run so far.
@@ -259,6 +262,8 @@ security, AI-first and common-sense review before the draft.
 | D47 | The live source's 30 s resume window is a timer from the first drop: on expiry it closes a reconnect still in CONNECTING and reports `gone`. From the review of PR #29 |
 | D48 | The live source defaults to an absolute `ws:`/`wss:` URL for `/ws` on this origin: relative WebSocket URLs throw in browsers that Vite's default build target includes. From the review of PR #29 |
 | D49 | The Deploy workflow exports `SESSION_SECRET` from the GitHub "production" Environment to Kamal; `.kamal/secrets` references the variable by name, never the value (owner edits it). A script test checks every `env.secret` in `config/deploy.yml` is exported. From the review of PR #29 |
+| D50 | The wire carries a commit's bug type only on `commit_rejected`, `incident_started` and `incident_resolved`, the moments the game reveals it; `WireEvent` strips it elsewhere. `internal/sim` and golden files are unchanged. Owner, from the review of PR #29 |
+| D51 | Dropped links: the server pings every 5 s with a 3 s pong timeout (never under 1 s, D42), so a silent drop pauses the game within about 8 s; the live source treats 3 s without a message while connected as a drop and resumes. Owner, from the review of PR #29 |
 
 ## Trade-offs
 

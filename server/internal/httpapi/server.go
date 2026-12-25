@@ -15,13 +15,19 @@ import (
 	"github.com/vschetko/ship-it/server/internal/level"
 )
 
-// DefaultPingInterval keeps WebSockets alive through Cloudflare's idle timeout (ADR 0002).
-const DefaultPingInterval = 30 * time.Second
+// A ping every 5 s keeps WebSockets alive through Cloudflare's idle timeout (ADR 0002) and,
+// with a 3 s pong timeout, notices a silently dropped link within about 8 s, so the game
+// pauses (spec 0005 item 23, D51).
+const (
+	DefaultPingInterval = 5 * time.Second
+	DefaultPongTimeout  = 3 * time.Second
+)
 
 // Config holds the server's dependencies and settings.
 type Config struct {
 	Version       string        // reported by /up
 	PingInterval  time.Duration // 0 means DefaultPingInterval
+	PongTimeout   time.Duration // 0 means DefaultPongTimeout; never under 1 s (D42)
 	Frontend      http.Handler  // serves every path not matched by the API
 	Logger        *slog.Logger
 	Registry      *game.Registry
@@ -34,6 +40,7 @@ type Config struct {
 type Server struct {
 	version      string
 	pingInterval time.Duration
+	pongTimeout  time.Duration
 	log          *slog.Logger
 	hub          *hub
 	reg          *game.Registry
@@ -50,6 +57,7 @@ func New(cfg Config) *Server {
 	s := &Server{
 		version:      cfg.Version,
 		pingInterval: cfg.PingInterval,
+		pongTimeout:  cfg.PongTimeout,
 		log:          cfg.Logger,
 		hub:          newHub(),
 		reg:          cfg.Registry,
@@ -58,6 +66,9 @@ func New(cfg Config) *Server {
 	}
 	if s.pingInterval <= 0 {
 		s.pingInterval = DefaultPingInterval
+	}
+	if s.pongTimeout <= 0 {
+		s.pongTimeout = DefaultPongTimeout
 	}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)

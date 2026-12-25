@@ -77,7 +77,7 @@ func TestKeepAlivePingsUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &countingPinger{}
 	done := make(chan error)
-	go func() { done <- keepAlive(ctx, p, 5*time.Millisecond) }()
+	go func() { done <- keepAlive(ctx, p, 5*time.Millisecond, time.Second) }()
 
 	deadline := time.After(2 * time.Second)
 	for p.n.Load() < 3 {
@@ -96,8 +96,33 @@ func TestKeepAlivePingsUntilCancelled(t *testing.T) {
 func TestKeepAliveStopsOnPingFailure(t *testing.T) {
 	want := errors.New("pong timeout")
 	p := &countingPinger{fail: want}
-	err := keepAlive(context.Background(), p, time.Millisecond)
+	err := keepAlive(context.Background(), p, time.Millisecond, time.Second)
 	if !errors.Is(err, want) {
 		t.Errorf("keepAlive = %v, want %v", err, want)
+	}
+}
+
+// blockingPinger never gets a pong: it waits until its context ends.
+type blockingPinger struct{}
+
+func (blockingPinger) Ping(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestKeepAliveGivesUpOnAPongThatNeverComes(t *testing.T) { // item 23, D51
+	start := time.Now()
+	err := keepAlive(context.Background(), blockingPinger{}, 5*time.Millisecond, time.Second)
+	if err == nil {
+		t.Fatal("keepAlive = nil, want the pong timeout")
+	}
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Errorf("took %v, want about the 1 s pong timeout", took)
+	}
+}
+
+func TestADroppedLinkIsNoticedWithinEightSeconds(t *testing.T) { // item 23, D51
+	if DefaultPingInterval != 5*time.Second || DefaultPongTimeout != 3*time.Second {
+		t.Errorf("ping %v, pong timeout %v; want 5 s and 3 s", DefaultPingInterval, DefaultPongTimeout)
 	}
 }

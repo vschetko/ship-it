@@ -353,10 +353,25 @@ func TestWireEventAndResultKeepEveryField(t *testing.T) { // item 17
 	}
 	got, err := game.WireEvent(sim.Event{
 		Seq: 9, Tick: 9, Kind: sim.EvRunEnded, Commit: 1, Block: sim.Unit, Attempt: 2,
-		Bug: sim.Logic, Incident: 3, Reason: "why", Result: &r,
+		Incident: 3, Reason: "why", Result: &r,
 	})
-	wantEvent := protocol.Event{Kind: "run_ended", Commit: 1, Block: "unit", Attempt: 2, Bug: "logic", Incident: 3, Reason: "why", Result: &want}
+	wantEvent := protocol.Event{Kind: "run_ended", Commit: 1, Block: "unit", Attempt: 2, Incident: 3, Reason: "why", Result: &want}
 	if err != nil || !reflect.DeepEqual(got, wantEvent) {
 		t.Errorf("WireEvent = %+v, %v; want %+v", got, err, wantEvent)
+	}
+}
+
+func TestTheBugIsSentOnlyWhenTheGameRevealsIt(t *testing.T) { // item 17, D50
+	// A bug type is hidden until a block catches it or it reaches prod as an incident;
+	// sending it earlier would show it in the browser's network tab.
+	revealed := map[string]bool{"commit_rejected": true, "incident_started": true, "incident_resolved": true}
+	for _, k := range engineEventKinds(t) {
+		w, err := game.WireEvent(sim.Event{Kind: k, Commit: 1, Bug: sim.Logic})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := map[bool]string{true: "logic"}[revealed[string(k)]]; w.Bug != want {
+			t.Errorf("%s: bug %q on the wire, want %q", k, w.Bug, want)
+		}
 	}
 }
