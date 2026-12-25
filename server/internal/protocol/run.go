@@ -23,6 +23,19 @@ const (
 	CloseGone     = 4410 // unknown, abandoned or freed run, another session's, or after too far (D30)
 )
 
+// CloseReasonServerUpdated is the reason of the server's 1001 close at shutdown. A run doesn't
+// survive a deploy, so the client shows "Server updated — this run won't count" instead of
+// reconnecting (ADR 0002, spec 0005 D52). Another 1001, e.g. from a proxy, still reconnects.
+const CloseReasonServerUpdated = "server updated"
+
+// CloseReasonGonePrefix starts the reason of every 4410 close; the server's instance id
+// follows it. A run doesn't outlive its server process, and kamal-proxy cuts WebSockets
+// without a close frame when a deploy drains the old container, so the 1001 above never
+// arrives then. A client whose run_started named another instance shows "Server updated"
+// instead of "This run is gone" (ADR 0002, spec 0005 D53). The reason is the same for every
+// run id, so it still says nothing about which ids exist (D30).
+const CloseReasonGonePrefix = "run gone; instance="
+
 // RunStartedPayload describes the run. It carries public fields only.
 type RunStartedPayload struct {
 	RunID    string   `json:"runId"`
@@ -31,6 +44,8 @@ type RunStartedPayload struct {
 	EndTick  int64    `json:"endTick"`
 	// TicksPerMinute converts ticks to the 09:00–10:00 game clock.
 	TicksPerMinute int64 `json:"ticksPerMinute"`
+	// Instance names the server process that holds the run (D53).
+	Instance string `json:"instance"`
 }
 
 // Pipeline is the run's pipeline, as the client sent it.

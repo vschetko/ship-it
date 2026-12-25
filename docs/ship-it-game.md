@@ -198,7 +198,8 @@ pipeline. The server runs the simulation and streams events over WebSocket.
   200 per server; 20 commands a second per connection; messages up to 4 KiB.
 - **Close codes:** 1000 run over; 1001 server updated; 1008 policy violation; 4001 too slow
   (resume from the last seq); 4002 replaced by a newer connection; 4410 run gone (unknown,
-  abandoned, freed or another session's).
+  abandoned, freed or another session's; its reason names the server instance, so a client
+  whose run started on another one shows "Server updated", spec 0005 D53).
 
 ### 3. Results
 

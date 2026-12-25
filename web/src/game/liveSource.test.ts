@@ -1,10 +1,11 @@
 // Spec 0005 item 35: the live event source.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CloseGone, CloseReasonGonePrefix, CloseReasonServerUpdated } from '../protocol/generated';
 import type { ServerMessage } from '../protocol/messages';
 import { defaultSocketUrl, liveSource } from './liveSource';
 import type { SourceStatus } from './source';
 import { FakeWebSocket } from './testdata/fakeWebSocket';
-import { runStarted, tick } from './testdata/messages';
+import { pipeline, runStarted, tick } from './testdata/messages';
 
 const WS = FakeWebSocket as unknown as typeof WebSocket;
 
@@ -202,6 +203,54 @@ describe('liveSource (item 35)', () => {
     await wait(10_000);
     expect(sockets()).toBe(1);
     expect(statuses.at(-1)).toBe('connecting');
+  });
+
+  it('reports updated on 1001 "server updated" and does not reconnect (ADR 0002, D52)', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1001, CloseReasonServerUpdated);
+    await wait(60_000);
+    expect(statuses.at(-1)).toBe('updated');
+    expect(sockets()).toBe(1);
+  });
+
+  it('reports updated when a reconnect finds another server instance (kamal-proxy, D53)', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverSends(runStarted(pipeline, 'inst-a'));
+    // kamal-proxy cuts the socket without a close frame when a deploy starts draining.
+    FakeWebSocket.last.serverCloses(1006);
+    await wait(250);
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(CloseGone, CloseReasonGonePrefix + 'inst-b');
+    expect(statuses.at(-1)).toBe('updated');
+  });
+
+  it('reports gone when the same server instance no longer has the run (D53)', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverSends(runStarted(pipeline, 'inst-a'));
+    FakeWebSocket.last.serverCloses(1006);
+    await wait(250);
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(CloseGone, CloseReasonGonePrefix + 'inst-a');
+    expect(statuses.at(-1)).toBe('gone');
+  });
+
+  it('reports gone on a 4410 before any run_started: no run to compare (D53)', () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(CloseGone, CloseReasonGonePrefix + 'inst-b');
+    expect(statuses.at(-1)).toBe('gone');
+  });
+
+  it('reconnects on a 1001 with another reason: the server may still hold the run', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1001, 'proxy restarting');
+    expect(statuses.at(-1)).toBe('reconnecting');
+    await wait(250);
+    expect(sockets()).toBe(2);
   });
 
   it('sends a command', () => {

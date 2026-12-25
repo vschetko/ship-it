@@ -16,6 +16,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/vschetko/ship-it/server/internal/game"
+	"github.com/vschetko/ship-it/server/internal/protocol"
 )
 
 const quiet = 40 * time.Millisecond
@@ -241,6 +242,12 @@ func (a *api) wantGone(ctx context.Context, url, name, query, cookie string) {
 	if code := websocket.CloseStatus(err); code != 4410 {
 		a.t.Errorf("%s: read %v, want close 4410", name, err)
 	}
+	// The same reason for every unreachable run, naming this server process, so a client
+	// whose run started on another one knows a deploy ended it (D30, D53).
+	var ce websocket.CloseError
+	if want := protocol.CloseReasonGonePrefix + a.reg.Instance(); errors.As(err, &ce) && ce.Reason != want {
+		a.t.Errorf("%s: reason %q, want %q", name, ce.Reason, want)
+	}
 }
 
 // newTestServerFor is a second server on the same registry with another session secret.
@@ -427,8 +434,8 @@ func TestShutdownClosesRunSocketsWith1001(t *testing.T) { // item 30
 			}
 			go a.srv.CloseWebSockets(budget)
 			code, reason := s.closed()
-			if code != websocket.StatusGoingAway || reason != closeReasonServerUpdated {
-				t.Errorf("close = %d %q, want 1001 %q", code, reason, closeReasonServerUpdated)
+			if code != websocket.StatusGoingAway || reason != protocol.CloseReasonServerUpdated {
+				t.Errorf("close = %d %q, want 1001 %q", code, reason, protocol.CloseReasonServerUpdated)
 			}
 			if err := a.srv.WaitWebSockets(budget); err != nil {
 				t.Errorf("wait: %v", err)

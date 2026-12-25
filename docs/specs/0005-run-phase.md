@@ -5,7 +5,7 @@
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
   Q21, Q32, Q36, Q41, Q42, Q43; specs 0003 (engine) and 0004 (bot); grilling session of
-  2026-12-25 (decisions D1–D51 below)
+  2026-12-25 (decisions D1–D53 below)
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
@@ -161,8 +161,9 @@ changes; the exact change is drafted in the PR.
 35. **Event-source interface** (D17): a source delivers server messages to a subscriber and,
     when live, sends commands. Two implementations:
     - **live**: the WebSocket. It tracks the last seq, reconnects with backoff for up to
-      30 s with `after=<last seq>`, and reports `connected`, `reconnecting`, `ended` or
-      `gone` (a 4410 close, or the 30 s ran out);
+      30 s with `after=<last seq>`, and reports `connected`, `reconnecting`, `ended`,
+      `gone` (a 4410 close, or the 30 s ran out) or `updated` (the server was replaced:
+      D52, D53);
     - **recorded**: plays a JSON list of envelopes at one tick per 100 ms (or instantly in
       tests). It has no `send`.
 36. **Reducer** (D6): one pure function turns messages into the view state (per block:
@@ -250,7 +251,7 @@ security, AI-first and common-sense review before the draft.
 | D35 | The send buffer holds 64 live messages beyond the resume backlog, so a resume from seq 0 always fits |
 | D36 | At shutdown `main` closes the registry first (new runs get 503), then the sockets; `CloseWebSockets` doesn't close the registry |
 | D37 | A non-numeric or negative `after` is 400 before the upgrade |
-| D38 | The live source reconnects after 1001 and 1008 like any drop; after a deploy the reconnect gets 4410, so "gone" shows within about 250 ms |
+| D38 | (Narrowed by D52 for 1001 "server updated".) The live source reconnects after 1001 and 1008 like any drop; after a deploy the reconnect gets 4410, so "gone" shows within about 250 ms |
 | D39 | The runner gauge is computed in the run view from the level's public block costs, hidden when the level isn't known |
 | D40 | The landing keeps its title, tagline and server status above the level list; the "under construction" line goes |
 | D41 | Both samples use `seed: 1` |
@@ -264,6 +265,8 @@ security, AI-first and common-sense review before the draft.
 | D49 | The Deploy workflow exports `SESSION_SECRET` from the GitHub "production" Environment to Kamal; `.kamal/secrets` references the variable by name, never the value (owner edits it). A script test checks every `env.secret` in `config/deploy.yml` is exported. From the review of PR #29 |
 | D50 | The wire carries a commit's bug type only on `commit_rejected`, `incident_started` and `incident_resolved`, the moments the game reveals it; `WireEvent` strips it elsewhere. `internal/sim` and golden files are unchanged. Owner, from the review of PR #29 |
 | D51 | Dropped links: the server pings every 5 s with a 3 s pong timeout (never under 1 s, D42), so a silent drop pauses the game within about 8 s; the live source treats 3 s without a message while connected as a drop and resumes. Owner, from the review of PR #29 |
+| D52 | Narrows D38: a 1001 close whose reason is `protocol.CloseReasonServerUpdated` ("server updated") ends the live source with status `updated`, and the run view shows ADR 0002's "Server updated — this run won't count." with Back to levels; it doesn't reconnect, since the run died with the server. Any other 1001 still reconnects. Owner, after the merge of PR #29 |
+| D53 | A run doesn't outlive its server process, and kamal-proxy cancels upgraded connections as soon as a deploy starts draining the old container, with no close frame (checked in kamal-proxy's `Target.Drain`), so D52's 1001 never reaches players on a real deploy. Each server process therefore names itself with a random 64-bit instance id: `run_started` carries it (`instance`), and every 4410 close's reason is `protocol.CloseReasonGonePrefix` + the current instance (`run gone; instance=<id>`), the same for any run id (D30 holds). When a 4410 names another instance than `run_started` did, the live source reports `updated` and the run view shows "Server updated — this run won't count."; the same instance, or no `run_started` yet, still reports `gone`. A crash restart shows "Server updated" too. Anyone can read the instance id, so its changes show when the server restarted. Accepted: `/up` already shows each deploy's version publicly (ADR 0002), and sending the id only with a valid session would hide nothing, since a guest cookie is free. The id names a process; it is not a secret, and it is not derived from one. Owner, after `code-review` found the proxy gap |
 
 ## Trade-offs
 

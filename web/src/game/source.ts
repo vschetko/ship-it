@@ -6,9 +6,11 @@ import type { ServerMessage } from '../protocol/messages';
 /**
  * idle: nothing attached. connecting: the first connection is opening. connected: messages
  * flow. reconnecting: the connection dropped, a retry is pending. ended: the run is over.
- * gone: the run can't be reached any more.
+ * gone: the run can't be reached any more. updated: the server stopped for a deploy, and
+ * the run went with it (ADR 0002).
  */
-export type SourceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'ended' | 'gone';
+export type SourceStatus =
+  'idle' | 'connecting' | 'connected' | 'reconnecting' | 'ended' | 'gone' | 'updated';
 
 export interface RunSource {
   /** Starts delivering; returns a function that stops it. */

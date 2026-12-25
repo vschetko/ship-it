@@ -62,14 +62,14 @@ export class FakeWebSocket extends EventTarget {
     this.dispatchEvent(e);
   }
 
-  serverCloses(code: number) {
+  serverCloses(code: number, reason = '') {
     this.readyState = 3;
     if (code === 1006) {
       const error = new Event('error');
       this.onerror?.(error);
       this.dispatchEvent(error);
     }
-    const e = new CloseEvent('close', { code });
+    const e = new CloseEvent('close', { code, reason });
     this.onclose?.(e);
     this.dispatchEvent(e);
   }
