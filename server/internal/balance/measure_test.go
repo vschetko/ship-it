@@ -8,6 +8,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/vschetko/ship-it/server/internal/balance"
@@ -239,6 +240,21 @@ func TestBothSampleLevelsPassTheCheck(t *testing.T) { // item 20
 	for _, v := range vs {
 		if !v.Pass {
 			t.Errorf("%s fails the check: %+v", v.Level, v)
+		}
+	}
+}
+
+func TestScoreReportsTheLowestFailingSeedWhateverTheWorkerCount(t *testing.T) { // item 16, review fix
+	lvl, l := loadTestLevel(t, "noisy")
+	p, _ := l.File.Pipeline("minimum")
+	// Score builds its policies from a PolicySpec, so no failing policy can be injected; a
+	// pipeline sim.New refuses makes every seed fail instead. Each error names its seed, and
+	// the one reported must be the lowest, seed 50, with any number of workers.
+	bad := sim.Pipeline{Blocks: p.Blocks}
+	for _, w := range []int{1, 4, 8} {
+		_, err := balance.Score(context.Background(), lvl, bad, balance.PolicySpec{Name: "idle"}, 50, 40, w)
+		if err == nil || !strings.Contains(err.Error(), "seed 50:") {
+			t.Errorf("workers %d: err = %v, want the error of seed 50, the lowest", w, err)
 		}
 	}
 }

@@ -159,3 +159,19 @@ func TestMainBothSamplesPassCheckRedacted(t *testing.T) { // item 20
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errs)
 	}
 }
+
+func TestMainRedactHidesLoadErrorDetails(t *testing.T) { // item 21, review fix: stderr is in CI logs too
+	// This level's error names a block of the hidden reference pipeline ("lint").
+	path := "../level/testdata/bp_minimum_not_required/level.yaml"
+	_, _, plain := runMain("-check", "-seeds", "5", path)
+	if !strings.Contains(plain, `"lint"`) {
+		t.Fatalf("the fixture's error no longer names the block; stderr: %q", plain)
+	}
+	code, out, errs := runMain("-check", "-redact", "-seeds", "5", path)
+	if code != 2 || out != "" {
+		t.Errorf("exit %d, stdout %q; want 2 and nothing", code, out)
+	}
+	if strings.Contains(errs, `"lint"`) || strings.Contains(errs, "required block") || !strings.Contains(errs, path) {
+		t.Errorf("redacted stderr leaks details or doesn't name the file: %q", errs)
+	}
+}

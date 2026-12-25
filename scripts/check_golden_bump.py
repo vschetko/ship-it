@@ -5,7 +5,7 @@ Spec 0004 item 24. Golden files may change without bumping sim.EngineVersion whe
 is retuned (the golden header's level fingerprint changed). That rule would let an engine
 change ride along with a retune, so this check closes it: if, between the merge base of
 BASE and HEAD, any golden file changed and EngineVersion did not, then no non-test .go file
-under server/internal/sim may have changed either.
+under server/internal/sim, nor server/go.mod or go.sum, may have changed either.
 
 Usage: python3 scripts/check_golden_bump.py BASE   (run from the repository root)
 Exit: 0 fine, 1 violation, 2 bad arguments or a git error.
@@ -42,7 +42,14 @@ def is_golden(path):
     return path.startswith(SIM) and path.endswith(".golden")
 
 
+# The engine's behaviour also depends on the Go toolchain and modules it is built with
+# (math/rand/v2's PCG, sort.SliceStable): a toolchain bump is an engine change too.
+TOOLCHAIN = {"server/go.mod", "server/go.sum"}
+
+
 def is_core(path):
+    if path in TOOLCHAIN:
+        return True
     return path.startswith(SIM) and path.endswith(".go") and not path.endswith("_test.go") and "/testdata/" not in path
 
 

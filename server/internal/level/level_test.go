@@ -253,6 +253,9 @@ func TestLoadBalancePipelinesErrorsNameTheFileAndThePipeline(t *testing.T) { // 
 		{"bp_edge_of_one", []string{"level.tuning.yaml", "balance_pipelines.minimum", "edges[1]"}},
 		{"bp_minimum_not_required", []string{"level.tuning.yaml", "balance_pipelines.minimum", "lint"}},
 		{"bp_unknown_field", []string{"level.tuning.yaml", "colour"}},
+		// review fix: every balance pipeline must contain all the required blocks
+		{"bp_minimum_lacks_required", []string{"level.tuning.yaml", "balance_pipelines.minimum", "build"}},
+		{"bp_reasonable_lacks_required", []string{"level.tuning.yaml", "balance_pipelines.reasonable", "build"}},
 	}
 	for _, c := range cases {
 		t.Run(c.dir, func(t *testing.T) {

@@ -146,6 +146,16 @@ class CheckGoldenBumpTest(unittest.TestCase):
         self.repo.git("checkout", "-q", "change")
         self.assertPasses(self.repo.check(main))
 
+    def test_a_toolchain_change_counts_as_a_core_change(self):
+        # review fix (sim-auditor): the Go version pins math/rand/v2 and sort behaviour
+        self.repo.write("server/go.mod", "module x\n\ngo 1.27\n")
+        self.repo.commit("toolchain")
+        self.repo.write("server/go.mod", "module x\n\ngo 1.28\n")
+        self.repo.write(LEVEL, "deploy_points: 12\n")
+        self.repo.write(GOLDEN, '{"engine_version":1}\n{"seq":2}\n')
+        self.repo.commit()
+        self.assertViolation(self.repo.check(self.base), "server/go.mod")
+
     def test_no_argument_is_a_usage_error(self):
         self.assertEqual(self.repo.check().returncode, 2)
 

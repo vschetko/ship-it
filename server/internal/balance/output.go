@@ -142,11 +142,19 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case *redact && *asJSON:
 		return fail("-redact can't be used with -json: redacted output has no numbers")
 	}
+	// With -redact, errors name only the level file: a load or run error can quote tuning
+	// values or the reference pipelines, and CI logs of a public repository are public (D22).
+	hidden := func(path, what string, err error) int {
+		if *redact {
+			return fail("%s: %s (details hidden by -redact; run without it locally to see them)", path, what)
+		}
+		return fail("%v", err)
+	}
 	var levels []Level
 	for _, path := range fs.Args() {
 		f, err := level.Load(path)
 		if err != nil {
-			return fail("%v", err)
+			return hidden(path, "can't load the level", err)
 		}
 		levels = append(levels, Level{Path: path, File: f})
 	}
@@ -161,7 +169,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var verdicts []Verdict
 	if *check {
 		if verdicts, err = Check(ctx, levels, *seeds, workers); err != nil {
-			return fail("%v", err)
+			return hidden(strings.Join(fs.Args(), ", "), "the check failed to run", err)
 		}
 	}
 

@@ -161,6 +161,13 @@ func balancePipelines(file string, in map[string]pipelineSpec, lvl sim.Level) ([
 			}
 			p.Edges = append(p.Edges, sim.Edge{From: e[0], To: e[1]})
 		}
+		// The engine doesn't enforce required blocks (the pipeline validator does, days 7-8),
+		// so the loader does: the check must compare pipelines a player could build.
+		for _, req := range lvl.Required {
+			if !slices.Contains(p.Blocks, req) {
+				return nil, fieldError(file, f+".blocks", "lacks the required block %q", req)
+			}
+		}
 		if _, err := sim.New(lvl, p.Pipeline, 1); err != nil {
 			return nil, fieldError(file, f, "the engine can't run it: %v", err)
 		}

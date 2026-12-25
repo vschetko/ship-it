@@ -67,7 +67,8 @@ func checkRange(first uint64, n, workers int) error {
 
 // Score plays one level, pipeline and policy over seeds first … first+n-1 on a pool of
 // workers, and returns the result of each seed in seed order. Each worker writes only its
-// own seeds' slots, so the output doesn't depend on scheduling (T8).
+// own seeds' slots, so the output doesn't depend on scheduling (T8); on an error it
+// reports the lowest failing seed, so the error doesn't either.
 func Score(ctx context.Context, lvl sim.Level, p sim.Pipeline, pol PolicySpec, first uint64, n, workers int) ([]sim.Result, error) {
 	if err := checkRange(first, n, workers); err != nil {
 		return nil, err
@@ -75,28 +76,27 @@ func Score(ctx context.Context, lvl sim.Level, p sim.Pipeline, pol PolicySpec, f
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	results := make([]sim.Result, n)
+	errs := make([]error, n)
 	var (
-		next     atomic.Int64
-		wg       sync.WaitGroup
-		errOnce  sync.Once
-		firstErr error
+		next    atomic.Int64
+		stopped atomic.Bool // set on the first error: no new seeds are claimed
+		wg      sync.WaitGroup
 	)
 	for range min(workers, n) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for ctx.Err() == nil {
+			for ctx.Err() == nil && !stopped.Load() {
 				i := int(next.Add(1) - 1)
 				if i >= n {
 					return
 				}
-				run, err := bot.Play(lvl, p, first+uint64(i), pol.New())
+				seed := first + uint64(i)
+				run, err := bot.Play(lvl, p, seed, pol.New())
 				if err != nil {
-					errOnce.Do(func() { firstErr = err })
-					cancel()
+					errs[i] = fmt.Errorf("seed %d: %w", seed, err)
+					stopped.Store(true)
 					return
 				}
 				results[i] = run.Result
@@ -104,8 +104,12 @@ func Score(ctx context.Context, lvl sim.Level, p sim.Pipeline, pol PolicySpec, f
 		}()
 	}
 	wg.Wait()
-	if firstErr != nil {
-		return nil, firstErr
+	// Seeds are claimed in order and a claimed seed always runs to the end, so the lowest
+	// failing index here is the lowest failing seed overall, whatever the worker count.
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := ctx.Err(); err != nil { // the caller cancelled: the pool cancels only on an error
 		return nil, err
