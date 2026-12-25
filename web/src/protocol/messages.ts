@@ -1,4 +1,4 @@
-import type { EchoPayload, Envelope } from './generated';
+import type { Envelope, RunStartedPayload, TickPayload } from './generated';
 
 /*
  * tygo generates the envelope and payloads, but MessageType comes out as plain `string`,
@@ -9,7 +9,8 @@ type Message<TType extends string, TPayload> = Omit<Envelope<TPayload>, 'type'> 
   type: TType;
 };
 
-export type EchoMessage = Message<'echo', EchoPayload>;
+export type RunStartedMessage = Message<'run_started', RunStartedPayload>;
+export type TickMessage = Message<'tick', TickPayload>;
 
 /** Every message the server sends. Narrow with `switch (msg.type)`. */
-export type ServerMessage = EchoMessage;
+export type ServerMessage = RunStartedMessage | TickMessage;

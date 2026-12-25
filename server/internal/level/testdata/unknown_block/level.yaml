@@ -8,3 +8,4 @@ blocks:
   lint: {minutes: 1, runners: 1}
   teleport: {minutes: 1, runners: 1}
   prod: {minutes: 1, runners: 1}
+seed: 1

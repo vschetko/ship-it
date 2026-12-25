@@ -30,7 +30,7 @@ func (g *Game) computeResult() Result {
 		leadTicks += c.deployAt - c.arrival
 	}
 	r.DowntimeMinutes = g.downtime / TicksPerMinute
-	r.Score = g.lvl.DeployPoints*r.Deploys - penalty - g.lvl.DowntimePenaltyPerMinute*r.DowntimeMinutes
+	r.Score = g.score(r.Deploys, penalty)
 	for _, threshold := range g.lvl.StarThresholds {
 		if r.Score >= threshold {
 			r.Stars++
@@ -60,6 +60,28 @@ func (g *Game) computeResult() Result {
 		r.TimeToRestoreMinutes = ptr(int(restore / Tick(started*TicksPerMinute)))
 	}
 	return r
+}
+
+// Score is the score so far, by the result's formula: 0 before the first tick, and equal to
+// the result's score once the run has ended (spec 0005 item 16, D29).
+func (g *Game) Score() int {
+	deploys, penalty := 0, 0
+	for _, id := range g.deploys {
+		c := g.commits[id]
+		if c.bug != "" {
+			penalty += g.lvl.BugPenalty[c.bug]
+		}
+		if !c.reverted {
+			deploys++
+		}
+	}
+	return g.score(deploys, penalty)
+}
+
+// score is the one scoring formula: live deploys earn points; every deploy's bug penalty and
+// each whole minute of downtime cost them.
+func (g *Game) score(deploys, penalty int) int {
+	return g.lvl.DeployPoints*deploys - penalty - g.lvl.DowntimePenaltyPerMinute*(g.downtime/TicksPerMinute)
 }
 
 func ptr(n int) *int { return &n }

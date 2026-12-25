@@ -1,0 +1,167 @@
+# The REST contract (spec 0005; ADR 0003 "contracts before parallel work").
+# Go server types are generated from this file by oapi-codegen and TypeScript types by
+# openapi-typescript; CI fails when either drifts. Changes need the owner's review.
+openapi: 3.0.3
+info:
+  title: Ship It! API
+  version: 0.1.0
+  description: >-
+    Levels and runs. A run is played over the WebSocket at /ws (see
+    server/internal/protocol); this API only lists levels and starts runs. Every request
+    and response is JSON; errors are RFC 9457 problem details.
+servers:
+  - url: /
+paths:
+  /api/levels:
+    get:
+      operationId: listLevels
+      summary: The levels, public fields only
+      responses:
+        "200":
+          description: Every level, in a fixed order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Level" }
+  /api/levels/{id}:
+    get:
+      operationId: getLevel
+      summary: One level, public fields only
+      parameters:
+        - $ref: "#/components/parameters/LevelID"
+      responses:
+        "200":
+          description: The level
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Level" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/runs:
+    post:
+      operationId: startRun
+      summary: Start a run of a level with a pipeline
+      description: >-
+        Creates the run in a waiting state; its clock starts when the owner first attaches
+        at /ws?run={id}. Sets the guest cookie if the request has none. Starting a run
+        abandons the session's previous live run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartRun" }
+      responses:
+        "201":
+          description: The run was created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+components:
+  parameters:
+    LevelID:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/LevelID" }
+  responses:
+    Problem:
+      description: An error (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    LevelID:
+      type: string
+      pattern: "^[a-z0-9-]{1,64}$"
+      example: sample-linear
+    BlockKind:
+      type: string
+      enum: [lint, unit, integration, build, security, canary, prod]
+    Level:
+      description: >-
+        The public fields of a level, and nothing else: no catch rates, bug mix, flaky
+        rates, incident delays, penalties, star thresholds or balance pipelines.
+      type: object
+      additionalProperties: false
+      required: [id, name, brief, runMinutes, runners, availableBlocks, requiredBlocks, blocks]
+      properties:
+        id: { $ref: "#/components/schemas/LevelID" }
+        name: { type: string }
+        brief: { type: string }
+        runMinutes: { type: integer, minimum: 1 }
+        runners: { type: integer, minimum: 1 }
+        availableBlocks:
+          type: array
+          items: { $ref: "#/components/schemas/BlockKind" }
+        requiredBlocks:
+          type: array
+          items: { $ref: "#/components/schemas/BlockKind" }
+        blocks:
+          description: Duration and runner cost of each available block
+          type: array
+          items: { $ref: "#/components/schemas/Block" }
+    Block:
+      type: object
+      additionalProperties: false
+      required: [kind, minutes, runners]
+      properties:
+        kind: { $ref: "#/components/schemas/BlockKind" }
+        minutes: { type: integer, minimum: 1 }
+        runners: { type: integer, minimum: 1 }
+    Pipeline:
+      type: object
+      additionalProperties: false
+      required: [blocks, edges]
+      properties:
+        blocks:
+          type: array
+          maxItems: 7
+          items: { $ref: "#/components/schemas/BlockKind" }
+        edges:
+          description: Pairs [from, to]; "start" is the commit's node
+          type: array
+          maxItems: 64
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: { type: string, maxLength: 16 }
+    StartRun:
+      type: object
+      additionalProperties: false
+      required: [level, pipeline]
+      properties:
+        level: { $ref: "#/components/schemas/LevelID" }
+        pipeline: { $ref: "#/components/schemas/Pipeline" }
+    Run:
+      type: object
+      additionalProperties: false
+      required: [id, level, attachBy]
+      properties:
+        id:
+          description: 128 random bits, base64url without padding
+          type: string
+          pattern: "^[A-Za-z0-9_-]{22}$"
+        level: { $ref: "#/components/schemas/LevelID" }
+        attachBy:
+          description: Attach at /ws before this time, or the run is abandoned
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, example: "about:blank" }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        field:
+          description: The request field at fault, when there is one (e.g. "pipeline.blocks[2]")
+          type: string

@@ -57,6 +57,14 @@ jobs:
             echo "::error::web/src/protocol/generated.ts is stale. Run: cd server && tygo generate"
             exit 1
           }
+      # oapi-codegen is pinned in internal/api/doc.go's go:generate line (spec 0005 item 5).
+      - name: OpenAPI server code is up to date
+        run: |
+          go generate ./internal/api
+          git diff --exit-code -- internal/api/api.gen.go || {
+            echo "::error::server/internal/api/api.gen.go is stale. Run: cd server && go generate ./internal/api"
+            exit 1
+          }
 
   web:
     runs-on: ubuntu-latest
@@ -74,6 +82,14 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-fund --no-audit
+      # openapi-typescript is pinned in package.json (spec 0005 item 5).
+      - name: OpenAPI types are up to date
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/api/generated.ts || {
+            echo "::error::web/src/api/generated.ts is stale. Run: cd web && npm run generate:api"
+            exit 1
+          }
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

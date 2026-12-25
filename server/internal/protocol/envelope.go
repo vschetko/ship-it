@@ -6,22 +6,12 @@ package protocol
 // MessageType names a message kind; it is the discriminant of every envelope.
 type MessageType string
 
-// Message types.
-const (
-	TypeEcho MessageType = "echo"
-)
-
 // Envelope wraps every message the server sends.
-// Seq counts from 1 per connection, so the client can detect gaps.
+// Seq counts from 1 per run (spec 0005 D5): a client resumes after the last seq it saw.
 // Tick is the simulation tick the message belongs to; 0 outside a run.
 type Envelope[T any] struct {
 	Type    MessageType `json:"type"`
 	Seq     uint64      `json:"seq"`
 	Tick    int64       `json:"tick"`
 	Payload T           `json:"payload"`
-}
-
-// EchoPayload is the payload of an echo message: the text the client sent.
-type EchoPayload struct {
-	Text string `json:"text"`
 }

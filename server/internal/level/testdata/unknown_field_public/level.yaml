@@ -9,3 +9,4 @@ blocks:
   build: {minutes: 2, runners: 1}
   prod: {minutes: 1, runners: 1}
 colour: red
+seed: 1

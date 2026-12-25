@@ -10,6 +10,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/up': api,
+      '/api': api,
       '/ws': { target: api, ws: true },
     },
   },

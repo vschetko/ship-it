@@ -1,0 +1,9 @@
+# oapi-codegen config for api/openapi.yaml (spec 0005 item 5). Regenerate with:
+#   cd server && go generate ./internal/api
+package: api
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+output-options:
+  skip-prune: false

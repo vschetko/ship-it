@@ -185,6 +185,20 @@ pipeline. The server runs the simulation and streams events over WebSocket.
 - **Disconnects** pause the game. Reconnecting within 30 s resumes from the last `seq` the
   client saw; after that the run is abandoned and doesn't count.
 
+**Live play** (spec 0005):
+- **Starting:** the player picks a level; `POST /api/runs {level, pipeline}` creates a
+  **waiting** run and returns its id. The clock starts when the player first attaches at
+  `/ws?run=<id>&after=<seq>`; a run nobody attaches to within 30 s is abandoned.
+- **Messages:** `run_started` (seq 1), then one `tick` message per tick from 0 to the end,
+  with that tick's engine events and the score so far. A command applies at the next tick.
+- **States:** waiting, live (attached), paused (the connection dropped: the clock stops),
+  finished (kept 5 minutes for a reattach), abandoned (freed at once).
+- **Limits:** one active run per guest session (a new one abandons the old), 3 per IP,
+  200 per server; 20 commands a second per connection; messages up to 4 KiB.
+- **Close codes:** 1000 run over; 1001 server updated; 1008 policy violation; 4001 too slow
+  (resume from the last seq); 4002 replaced by a newer connection; 4410 run gone (unknown,
+  abandoned, freed or another session's).
+
 ### 3. Results
 
 - **Level score** = (deploys that reached prod and weren't reverted × points per deploy) −
@@ -248,7 +262,9 @@ public.
 
 Every WebSocket message uses one envelope, `{type, seq, tick, payload}`. A tick is
 **100 ms**; commands take effect at the next tick, and the log records that tick. The server
-pings every 30 s (Cloudflare closes idle WebSockets). The handshake checks `Origin`.
+pings every 5 s and gives up after 3 s without a pong, which keeps Cloudflare from closing
+idle WebSockets and notices a silent drop within about 8 s (spec 0005 D51). The handshake
+checks `Origin`.
 
 ## Architecture in one paragraph
 

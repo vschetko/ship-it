@@ -64,9 +64,13 @@ jobs:
           echo "SSH_AUTH_SOCK=$sock" >> "$GITHUB_ENV"
           SSH_AUTH_SOCK="$sock" ssh-add - <<< "$SSH_PRIVATE_KEY"
 
+      # SESSION_SECRET is the guest cookie's HMAC key (spec 0005 item 12, D25). .kamal/secrets
+      # references it by name; production refuses to start without it, so a deploy that lacks
+      # it fails its health check and the old version keeps serving.
       - name: Deploy with Kamal
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
         run: kamal deploy --version "${GITHUB_SHA::12}"
 
       # Not through Cloudflare: its Bot Fight Mode answers 403 to GitHub's runners and allows

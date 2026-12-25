@@ -20,6 +20,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/serve
 # 3. Runtime: static binary on distroless, as a non-root user
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=server /out/server /server
+# The made-up sample levels (spec 0005 item 2). Real levels arrive encrypted on day 9.
+COPY levels/samples /levels
+ENV LEVELS_DIR=/levels
 USER nonroot:nonroot
 EXPOSE 8080
 ENTRYPOINT ["/server"]
