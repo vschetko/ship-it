@@ -86,10 +86,11 @@ changes; the exact change is drafted in the PR.
     `Origin` is 403. For an unknown, abandoned or freed run, one owned by another session, or
     an `after` beyond the run's last seq, the server completes the upgrade and closes at once
     with **4410** "run gone" (D30): browsers can't read a handshake status, and one answer for
-    all of these reveals nothing.
+    all of these reveals nothing. (Since D53 the reason is `run gone; instance=<id>`, naming
+    the server process, still the same for every run id.)
 16. **Messages** (D5, D10): the server sends envelopes `{type, seq, tick, payload}` with
     `seq` counted from 1 **per run**. Seq 1 is `run_started` (run id, level id, pipeline, end
-    tick, ticks per minute). Then one `tick` message per tick from 0 to the end, holding that
+    tick, ticks per minute, and since D53 the server's instance id). Then one `tick` message per tick from 0 to the end, holding that
     tick's engine events in their order, mapped to the wire `Event` (possibly none), and
     `score`, the score so far (D29). The score comes from a new read-only
     `sim.Game.Score()`, computed with the final result's formula over the run so far; on the
@@ -173,7 +174,8 @@ changes; the exact change is drafted in the PR.
 37. **Run view** (D9): blocks as cards in pipeline order (graph layers left to right) with
     their jobs; a runner gauge; the clock as 09:00–10:00; the score; an incident banner;
     **Retry** on each failed job and **Roll back** while an incident is active; an event
-    feed; and a banner for `reconnecting`, `ended` (with the result) and `gone`. Plain CSS.
+    feed; and a banner for `reconnecting`, `ended` (with the result), `gone` and, since D52,
+    `updated` ("Server updated — this run won't count."). Plain CSS.
 38. Generated API types live in `web/src/api/generated.ts`; the WebSocket types stay in
     `web/src/protocol/generated.ts` plus one line per message in `messages.ts`, as today.
 
@@ -251,7 +253,7 @@ security, AI-first and common-sense review before the draft.
 | D35 | The send buffer holds 64 live messages beyond the resume backlog, so a resume from seq 0 always fits |
 | D36 | At shutdown `main` closes the registry first (new runs get 503), then the sockets; `CloseWebSockets` doesn't close the registry |
 | D37 | A non-numeric or negative `after` is 400 before the upgrade |
-| D38 | (Narrowed by D52 for 1001 "server updated".) The live source reconnects after 1001 and 1008 like any drop; after a deploy the reconnect gets 4410, so "gone" shows within about 250 ms |
+| D38 | (Narrowed by D52 and D53: after a deploy the client shows `updated`, not "gone".) The live source reconnects after 1001 and 1008 like any drop; after a deploy the reconnect gets 4410, so "gone" shows within about 250 ms |
 | D39 | The runner gauge is computed in the run view from the level's public block costs, hidden when the level isn't known |
 | D40 | The landing keeps its title, tagline and server status above the level list; the "under construction" line goes |
 | D41 | Both samples use `seed: 1` |
