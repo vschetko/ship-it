@@ -38,9 +38,11 @@ type Pipeline struct {
 	Edges  [][2]string `json:"edges"`
 }
 
-// TickPayload holds the engine events of one tick, in their order.
+// TickPayload holds the engine events of one tick, in their order, and the score so far
+// (spec 0005 D29): the client can't compute it, because it depends on hidden tuning.
 type TickPayload struct {
 	Events []Event `json:"events"`
+	Score  int     `json:"score"`
 }
 
 // Event is the wire form of an engine event. Optional fields are omitted when empty.

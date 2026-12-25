@@ -83,10 +83,12 @@ export interface Pipeline {
   edges: string[][];
 }
 /**
- * TickPayload holds the engine events of one tick, in their order.
+ * TickPayload holds the engine events of one tick, in their order, and the score so far
+ * (spec 0005 D29): the client can't compute it, because it depends on hidden tuning.
  */
 export interface TickPayload {
   events: Event[];
+  score: number /* int */;
 }
 /**
  * Event is the wire form of an engine event. Optional fields are omitted when empty.

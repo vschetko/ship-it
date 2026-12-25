@@ -5,7 +5,7 @@
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
   Q21, Q32, Q36, Q41, Q42, Q43; specs 0003 (engine) and 0004 (bot); grilling session of
-  2026-12-25 (decisions D1–D28 below)
+  2026-12-25 (decisions D1–D29 below)
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
@@ -88,7 +88,11 @@ changes; the exact change is drafted in the PR.
 16. **Messages** (D5, D10): the server sends envelopes `{type, seq, tick, payload}` with
     `seq` counted from 1 **per run**. Seq 1 is `run_started` (run id, level id, pipeline, end
     tick, ticks per minute). Then one `tick` message per tick from 0 to the end, holding that
-    tick's engine events in their order, mapped to the wire `Event` (possibly none).
+    tick's engine events in their order, mapped to the wire `Event` (possibly none), and
+    `score`, the score so far (D29). The score comes from a new read-only
+    `sim.Game.Score()`, computed with the final result's formula over the run so far; on the
+    tick holding `run_ended` it equals the result's score. It changes no engine event, so
+    golden files and `engine_version` stay as they are; `sim-auditor` reviews it.
 17. **Wire types** (D16): `internal/protocol` defines the wire types; `internal/game` maps
     `sim.Event` and `sim.Result` to them. A test fails if an engine event kind has no
     mapping. `tygo` generates the TypeScript, as today.
@@ -232,6 +236,7 @@ security, AI-first and common-sense review before the draft.
 | D26 | At most 3 live or waiting runs per IP (`CF-Connecting-IP`), in memory |
 | D27 | The guest cookie holds a random id, issue time and version, signed; 30 days |
 | D28 | The draft contract (`api/openapi.yaml`, `internal/protocol/run.go`) is reviewed with the spec, before the red tests |
+| D29 | The live score comes from the server: a read-only `sim.Game.Score()`, sent as `score` on every `tick` message (the client can't compute it without hidden tuning). Decided after approval, before the red tests |
 
 ## Trade-offs
 
