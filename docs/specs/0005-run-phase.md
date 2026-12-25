@@ -5,7 +5,7 @@
 - **Related:** ADR 0001 (actors, pacing, backpressure, Q21 resume), ADR 0002 (WebSockets
   through Cloudflare; deploys end games), ADR 0003 (contracts first); decisions-log Q11, Q14,
   Q21, Q32, Q36, Q41, Q42, Q43; specs 0003 (engine) and 0004 (bot); grilling session of
-  2026-12-25 (decisions D1–D29 below)
+  2026-12-25 (decisions D1–D30 below)
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
@@ -82,9 +82,11 @@ changes; the exact change is drafted in the PR.
 ### D. The run socket (contract: `server/internal/protocol/run.go`)
 
 15. **Attach** (D11): `GET /ws?run=<id>&after=<seq>` (`after` defaults to 0). Before the
-    upgrade: a missing or malformed `run` is 400; an unknown, abandoned or freed run, or one
-    owned by another session, is **410** (the same answer for all, so it reveals nothing); an
-    `after` beyond the run's last seq is 400. The `Origin` check stays.
+    upgrade: a missing or malformed `run`, or a non-numeric `after`, is 400; a foreign
+    `Origin` is 403. For an unknown, abandoned or freed run, one owned by another session, or
+    an `after` beyond the run's last seq, the server completes the upgrade and closes at once
+    with **4410** "run gone" (D30): browsers can't read a handshake status, and one answer for
+    all of these reveals nothing.
 16. **Messages** (D5, D10): the server sends envelopes `{type, seq, tick, payload}` with
     `seq` counted from 1 **per run**. Seq 1 is `run_started` (run id, level id, pipeline, end
     tick, ticks per minute). Then one `tick` message per tick from 0 to the end, holding that
@@ -120,7 +122,7 @@ changes; the exact change is drafted in the PR.
     after it, in order, then the clock restarts with no countdown (D11). A client that
     reattaches with `after=0` gets the whole run so far.
 25. **Abandon**: 30 s after the clock stopped without a reattach, or 30 s after creation
-    without a first attach, the run is abandoned and freed at once (410 afterwards). It
+    without a first attach, the run is abandoned and freed at once (4410 afterwards). It
     doesn't count.
 26. **Slow clients** (D5): each connection has a bounded send buffer (64 messages). When it
     overflows, the server closes it with `4001` (too slow) and the game pauses, as with any
@@ -157,7 +159,7 @@ changes; the exact change is drafted in the PR.
     when live, sends commands. Two implementations:
     - **live**: the WebSocket. It tracks the last seq, reconnects with backoff for up to
       30 s with `after=<last seq>`, and reports `connected`, `reconnecting`, `ended` or
-      `gone` (410 or the 30 s ran out);
+      `gone` (a 4410 close, or the 30 s ran out);
     - **recorded**: plays a JSON list of envelopes at one tick per 100 ms (or instantly in
       tests). It has no `send`.
 36. **Reducer** (D6): one pure function turns messages into the view state (per block:
@@ -220,7 +222,7 @@ security, AI-first and common-sense review before the draft.
 | D10 | One `tick` envelope per tick, even when empty |
 | D11 | The clock starts at the first attach; resume restarts it at once; no countdown; 30 s to first attach |
 | D12 | Commands carry no tick (the server stamps the next one); results arrive as engine events; bad messages and over 20 commands a second close with 1008; a command lost in a disconnect is lost |
-| D13 | A finished run is kept 5 minutes; an abandoned run is freed at once (410); shutdown closes with 1001; `/up` counts live games |
+| D13 | A finished run is kept 5 minutes; an abandoned run is freed at once (later: 4410, D30); shutdown closes with 1001; `/up` counts live games |
 | D14 | An injectable clock; no catch-up bursts |
 | D15 | The command log is recorded with stamped ticks, and every live test run is re-checked by replay |
 | D16 | Wire types in `internal/protocol`, apart from the engine's; a test covers every event kind |
@@ -237,6 +239,7 @@ security, AI-first and common-sense review before the draft.
 | D27 | The guest cookie holds a random id, issue time and version, signed; 30 days |
 | D28 | The draft contract (`api/openapi.yaml`, `internal/protocol/run.go`) is reviewed with the spec, before the red tests |
 | D29 | The live score comes from the server: a read-only `sim.Game.Score()`, sent as `score` on every `tick` message (the client can't compute it without hidden tuning). Decided after approval, before the red tests |
+| D30 | An unreachable run (unknown, abandoned, freed, another session's, or `after` too far) is answered by upgrading and closing with 4410 "run gone", not HTTP 410: browsers can't read a handshake status. Decided before implementation |
 
 ## Trade-offs
 
@@ -246,7 +249,7 @@ security, AI-first and common-sense review before the draft.
 | T2 | The whole message log of a run stays in memory | A 60-second run is about 600 messages, a few hundred KB at most; 200 runs fit in the 256 MB limit. It makes resume trivial. Saved runs (day 10) store only seed and command log |
 | T3 | A `tick` message every tick, even when empty | The clock comes for free, a silent socket is visibly broken, and `seq` stays simple. Cost: ~10 messages a second; negligible through Cloudflare |
 | T4 | The server stamps command ticks | The client can't choose when its command applies, so a modified client can't act in the past. Cost: a command applies one tick after it arrives, as the design already says |
-| T5 | 410 for unknown, abandoned and other sessions' runs alike | Reveals nothing about which ids exist. Cost: a less specific message; the client only needs "this run is gone" |
+| T5 | One answer (4410) for unknown, abandoned and other sessions' runs alike | Reveals nothing about which ids exist. Cost: a less specific message; the client only needs "this run is gone" |
 | T6 | A per-IP cap (3) before day 10's rate limits | Without it, one script can hold all 200 slots. `CF-Connecting-IP` is trustworthy because the server is reachable only through the Cloudflare tunnel. Cost: players behind one shared IP (an office) share 3 slots; acceptable for a portfolio game |
 | T7 | A fixture pipeline in the client until the editor | The API is final now, and the fixture uses only public sample pipelines. Cost: a throwaway file, deleted on days 7–8 |
 | T8 | OpenAPI and generated code now, not hand-written handlers | Contracts first (ADR 0003); the handlers aren't rewritten on days 7–8. Cost: two code generators, pinned and drift-checked |

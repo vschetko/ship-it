@@ -1,6 +1,7 @@
 # A made-up sample level (spec 0003 item 1). It resembles no real level, so it can stay
 # readable in the repo: tests, golden files and `docker compose up` without the key use it.
 name: sample-parallel
+seed: 1 # every live run of this level uses this seed (spec 0005 item 3)
 brief: >-
   After Lint, three test branches run side by side: Unit tests, Integration tests and
   Security scan. Build waits for all three, then a Canary deploy guards Prod. Three

@@ -126,6 +126,7 @@ describe('liveSource (item 35)', () => {
   it.each([
     [1000, 'ended'],
     [4002, 'gone'],
+    [4410, 'gone'], // run gone (D30)
   ] as const)('close %i reports %s and does not reconnect', async (code, status) => {
     const { statuses } = subscribe();
     FakeWebSocket.last.serverOpens();

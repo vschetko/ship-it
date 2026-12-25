@@ -38,6 +38,12 @@ builder:
 env:
   clear:
     PORT: "8080"
+    # Production refuses to start without a SESSION_SECRET of 32 bytes or more (spec 0005
+    # item 12): a deploy without it fails its health check and the old version keeps serving.
+    APP_ENV: production
+  secret:
+    # The guest cookie's HMAC key, from .kamal/secrets (owner: `openssl rand -base64 32`).
+    - SESSION_SECRET
 
 deploy_timeout: 60
 

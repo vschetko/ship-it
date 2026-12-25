@@ -68,6 +68,22 @@ tygo_drift() {
   }
 }
 
+openapi_go_drift() {
+  (cd server && go generate ./internal/api) || return 1
+  git diff --exit-code -- server/internal/api/api.gen.go || {
+    echo "server/internal/api/api.gen.go is stale. Run: cd server && go generate ./internal/api" >&2
+    return 1
+  }
+}
+
+openapi_ts_drift() {
+  (cd web && npm run generate:api) || return 1
+  git diff --exit-code -- web/src/api/generated.ts || {
+    echo "web/src/api/generated.ts is stale. Run: cd web && npm run generate:api" >&2
+    return 1
+  }
+}
+
 race=(-race)
 (( fast )) && race=()
 
@@ -79,7 +95,9 @@ step "determinism test, 500 seeds" bash -c 'cd server && go test -count=1 -run D
 step "determinism test, GOMAXPROCS=1" bash -c 'cd server && GOMAXPROCS=1 go test -count=1 -run Determinism ./internal/sim/'
 step "balance check" bash -c 'cd server && go run ./cmd/balance -check ../levels/samples/sample-linear.yaml ../levels/samples/sample-parallel.yaml'
 step "tygo drift check" tygo_drift
+step "OpenAPI server code drift check" openapi_go_drift
 # web job
+step "OpenAPI types drift check" openapi_ts_drift
 step "web lint" bash -c 'cd web && npm run lint'
 step "web typecheck" bash -c 'cd web && npm run typecheck'
 step "web tests" bash -c 'cd web && npm test'

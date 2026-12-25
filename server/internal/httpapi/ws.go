@@ -1,23 +1,43 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"github.com/vschetko/ship-it/server/internal/game"
 	"github.com/vschetko/ship-it/server/internal/protocol"
 )
 
 const (
 	closeReasonServerUpdated = "server updated"
-	// maxMessageBytes bounds what a client may send; commands are tiny.
+	// maxMessageBytes bounds what a client may send; commands are tiny (spec 0005 item 20).
 	maxMessageBytes = 4 << 10
+	// writeTimeout bounds one message write; a client that stops reading is cut off.
+	writeTimeout = 10 * time.Second
 )
+
+var runIDRule = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
+
+// closeText is the close reason the client sees for each way a game ends a connection.
+var closeText = map[game.CloseReason]string{
+	game.ReasonEnded:    "run over",
+	game.ReasonTooSlow:  "too slow, resume",
+	game.ReasonReplaced: "replaced by a newer connection",
+	game.ReasonShutdown: closeReasonServerUpdated,
+	game.ReasonPolicy:   "too many commands",
+	game.ReasonGone:     "run gone",
+}
 
 // pinger is the part of *websocket.Conn that keepAlive needs.
 type pinger interface {
@@ -34,7 +54,9 @@ func keepAlive(ctx context.Context, p pinger, interval time.Duration) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-			pingCtx, cancel := context.WithTimeout(ctx, interval)
+			// The pong may take as long as the interval, but never less than a second: a busy
+			// machine must not drop a healthy client.
+			pingCtx, cancel := context.WithTimeout(ctx, max(interval, time.Second))
 			err := p.Ping(pingCtx)
 			cancel()
 			if err != nil {
@@ -44,6 +66,7 @@ func keepAlive(ctx context.Context, p pinger, interval time.Duration) error {
 	}
 }
 
+// handleWS is the run socket: GET /ws?run=<id>&after=<seq> (spec 0005 section D).
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Counted from before the upgrade, so shutdown waits for every handshake in flight.
 	if !s.hub.begin() {
@@ -52,7 +75,24 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.hub.end()
 
-	// Accept's default options reject an Origin that doesn't match the Host.
+	// A request that is malformed in itself is a client bug: refused before the upgrade.
+	q := r.URL.Query()
+	runID := q.Get("run")
+	if !runIDRule.MatchString(runID) {
+		http.Error(w, "run must be a run id", http.StatusBadRequest)
+		return
+	}
+	var after uint64
+	if v := q.Get("after"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			http.Error(w, "after must be a sequence number", http.StatusBadRequest)
+			return
+		}
+		after = n
+	}
+
+	// Accept's default options reject an Origin that doesn't match the Host (403).
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		s.log.Info("websocket handshake rejected", slog.String("err", err.Error()))
@@ -64,60 +104,101 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.hub.untrack(c)
-	c.SetReadLimit(maxMessageBytes)
+	defer func() { _ = c.CloseNow() }()
+	// A backstop: run reads at most maxMessageBytes+1 itself and closes with 1008 above it.
+	c.SetReadLimit(64 << 10)
 
-	ctx, cancel := context.WithCancel(r.Context())
-	pingDone := make(chan struct{})
+	// One answer for every run this client can't reach, after the upgrade, so a browser
+	// can read it (D30): unknown, freed, another session's, a bad cookie, after too far.
+	var gc *game.Conn
+	if session, ok := s.sessions.fromRequest(r); ok && s.reg != nil {
+		gc, err = s.reg.Attach(session, runID, after)
+	}
+	if gc == nil {
+		if err != nil && !errors.Is(err, game.ErrGone) && !errors.Is(err, game.ErrBadAfter) {
+			s.log.Info("attach failed", slog.String("err", err.Error()))
+		}
+		_ = c.Close(protocol.CloseGone, closeText[game.ReasonGone])
+		return
+	}
+	s.play(r.Context(), c, gc)
+}
+
+// play pumps the game's messages to the client and the client's commands to the game,
+// until either side ends the connection.
+func (s *Server) play(parent context.Context, c *websocket.Conn, gc *game.Conn) {
+	ctx, cancel := context.WithCancel(parent)
+	var pumps sync.WaitGroup
 	defer func() {
 		cancel()
-		<-pingDone // the pinger has exited before the handler returns
+		gc.Close() // the client left (a no-op if the game ended the connection first)
+		pumps.Wait()
 	}()
-	go func() {
-		defer close(pingDone)
+	pumps.Go(func() {
 		if err := keepAlive(ctx, c, s.pingInterval); err != nil && ctx.Err() == nil {
 			s.log.Info("websocket ping failed", slog.String("err", err.Error()))
 			cancel()
 		}
-	}()
+	})
+	pumps.Go(func() {
+		defer cancel()
+		for msg := range gc.Messages() {
+			wctx, wcancel := context.WithTimeout(ctx, writeTimeout)
+			err := c.Write(wctx, websocket.MessageText, msg)
+			wcancel()
+			if err != nil {
+				return
+			}
+		}
+		// The game ended the connection: say why.
+		if reason := gc.Reason(); reason != game.ReasonNone {
+			_ = c.Close(websocket.StatusCode(reason.Code()), closeText[reason])
+		}
+	})
 
-	if err := s.echo(ctx, c); err != nil && !isNormalClose(err) && ctx.Err() == nil {
-		s.log.Info("websocket closed", slog.String("err", err.Error()))
-	}
-	_ = c.CloseNow()
-}
-
-// echo answers every text message with an echo envelope until the connection ends.
-func (s *Server) echo(ctx context.Context, c *websocket.Conn) error {
-	var seq uint64
 	for {
-		typ, data, err := c.Read(ctx)
-		if err != nil {
-			return err
+		code, why := s.readCommand(ctx, c, gc)
+		if code == 0 {
+			continue
 		}
-		if typ != websocket.MessageText {
-			_ = c.Close(websocket.StatusUnsupportedData, "text messages only")
-			return nil
+		if code > 0 {
+			_ = c.Close(code, why)
 		}
-		seq++
-		out, err := json.Marshal(protocol.Envelope[protocol.EchoPayload]{
-			Type:    protocol.TypeEcho,
-			Seq:     seq,
-			Tick:    0,
-			Payload: protocol.EchoPayload{Text: string(data)},
-		})
-		if err != nil {
-			return err
-		}
-		if err := c.Write(ctx, websocket.MessageText, out); err != nil {
-			return err
-		}
+		return
 	}
 }
 
-func isNormalClose(err error) bool {
-	var ce websocket.CloseError
-	if errors.As(err, &ce) {
-		return ce.Code == websocket.StatusNormalClosure || ce.Code == websocket.StatusGoingAway
+// readCommand reads one client message and passes it to the game. It returns 0 to go on,
+// -1 when the connection is over, or the close code for a policy violation (spec 0005
+// item 20).
+func (s *Server) readCommand(ctx context.Context, c *websocket.Conn, gc *game.Conn) (websocket.StatusCode, string) {
+	typ, rd, err := c.Reader(ctx)
+	if err != nil {
+		return -1, ""
 	}
-	return false
+	data, err := io.ReadAll(io.LimitReader(rd, maxMessageBytes+1))
+	switch {
+	case err != nil:
+		return -1, ""
+	case typ != websocket.MessageText:
+		return websocket.StatusPolicyViolation, "text messages only"
+	case len(data) > maxMessageBytes:
+		return websocket.StatusPolicyViolation, "message too big"
+	}
+	var msg protocol.ClientMessage
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&msg); err != nil {
+		return websocket.StatusPolicyViolation, "not a command"
+	}
+	if msg.Type != protocol.TypeCommand || (msg.Payload.Kind != "retry" && msg.Payload.Kind != "rollback") {
+		return websocket.StatusPolicyViolation, "not a command"
+	}
+	switch err := gc.Send(msg.Payload); {
+	case errors.Is(err, game.ErrTooManyCommands):
+		return websocket.StatusPolicyViolation, closeText[game.ReasonPolicy]
+	case err != nil:
+		return -1, "" // the game ended the connection; the writer says why
+	}
+	return 0, ""
 }

@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/vschetko/ship-it/server/internal/config"
+	"github.com/vschetko/ship-it/server/internal/game"
 	"github.com/vschetko/ship-it/server/internal/httpapi"
 	"github.com/vschetko/ship-it/server/internal/webui"
 )
@@ -39,10 +41,25 @@ func run(log *slog.Logger) error {
 	// Kamal sets KAMAL_VERSION in deployed containers; APP_VERSION overrides it.
 	version := envOr("APP_VERSION", envOr("KAMAL_VERSION", "dev"))
 
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if cfg.SecretGenerated {
+		log.Warn("SESSION_SECRET not set: using a random secret; guest sessions end on restart")
+	}
+	log.Info("levels loaded", slog.String("dir", cfg.LevelsDir), slog.Int("count", len(cfg.Levels)))
+
+	// The game goroutines live until shutdown, not until the signal: games end through
+	// reg.Close below, so their sockets get a clean 1001.
+	reg := game.NewRegistry(context.Background(), game.Config{Levels: cfg.Levels, Logger: log})
 	api := httpapi.New(httpapi.Config{
-		Version:  version,
-		Frontend: webui.Handler(webui.Embedded()),
-		Logger:   log,
+		Version:       version,
+		Frontend:      webui.Handler(webui.Embedded()),
+		Logger:        log,
+		Registry:      reg,
+		Levels:        cfg.Levels,
+		SessionSecret: cfg.SessionSecret,
 	})
 	srv := &http.Server{
 		Addr:              addr,
@@ -67,6 +84,9 @@ func run(log *slog.Logger) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	// No new runs (503), and every game ends; its socket closes with 1001 "server updated".
+	// Those runs don't count (ADR 0002).
+	reg.Close()
 	// Shutdown drains plain HTTP but doesn't track WebSockets (hijacked), so close those in
 	// parallel. Everything, including waiting for the WebSocket handlers, ends by
 	// shutdownTimeout.
@@ -84,6 +104,9 @@ func run(log *slog.Logger) error {
 	if err := api.WaitWebSockets(shutdownCtx); err != nil {
 		log.Warn("WebSocket clients didn't finish closing; the OS closes them at exit",
 			slog.String("err", err.Error()))
+	}
+	if err := reg.Wait(shutdownCtx); err != nil {
+		log.Warn("game goroutines still running at shutdown deadline", slog.String("err", err.Error()))
 	}
 	log.Info("stopped")
 	return nil

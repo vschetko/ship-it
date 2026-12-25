@@ -20,6 +20,7 @@ const (
 const (
 	CloseTooSlow  = 4001 // the send buffer overflowed: resume from the last seq
 	CloseReplaced = 4002 // another connection attached to the same run
+	CloseGone     = 4410 // unknown, abandoned or freed run, another session's, or after too far (D30)
 )
 
 // RunStartedPayload describes the run. It carries public fields only.

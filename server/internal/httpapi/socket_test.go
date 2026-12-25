@@ -196,7 +196,7 @@ func (a *api) wantRefused(ctx context.Context, name, query, cookie string, want 
 	}
 }
 
-func TestAttachIsRefusedBeforeTheUpgrade(t *testing.T) { // items 13, 15, 25
+func TestMalformedAttachIsRefusedBeforeTheUpgrade(t *testing.T) { // item 15
 	ctx := testContext(t)
 	a := newAPI(t, game.Config{})
 	cookie := a.guest()
@@ -204,23 +204,43 @@ func TestAttachIsRefusedBeforeTheUpgrade(t *testing.T) { // items 13, 15, 25
 	q := "?run=" + r.ID
 	a.wantRefused(ctx, "no run", "", cookie, 400)
 	a.wantRefused(ctx, "malformed run", "?run=short", cookie, 400)
-	a.wantRefused(ctx, "unknown run", "?run=AAAAAAAAAAAAAAAAAAAAAA", cookie, 410)
-	a.wantRefused(ctx, "no cookie", q, "", 410)
-	a.wantRefused(ctx, "another session", q, a.guest(), 410)
-	a.wantRefused(ctx, "tampered cookie", q, flip(cookie, len(cookie)/2), 410)
-	a.wantRefused(ctx, "another session, after too far on", q+"&after=1000", a.guest(), 410)
-	a.wantRefused(ctx, "after beyond the last seq", q+"&after=1000", cookie, 400)
+	a.wantRefused(ctx, "non-numeric after", q+"&after=two", cookie, 400)
+	a.wantRefused(ctx, "negative after", q+"&after=-1", cookie, 400)
+}
 
+func TestUnreachableRunsCloseWith4410(t *testing.T) { // items 13, 15, 25 (D30)
+	ctx := testContext(t)
+	a := newAPI(t, game.Config{})
+	cookie := a.guest()
+	r := a.startRun(linearRun, cookie)
+	q := "?run=" + r.ID
+	a.wantGone(ctx, a.ts.URL, "unknown run", "?run=AAAAAAAAAAAAAAAAAAAAAA", cookie)
+	a.wantGone(ctx, a.ts.URL, "no cookie", q, "")
+	a.wantGone(ctx, a.ts.URL, "another session", q, a.guest())
+	a.wantGone(ctx, a.ts.URL, "tampered cookie", q, flip(cookie, len(cookie)/2))
+	a.wantGone(ctx, a.ts.URL, "another session, after too far on", q+"&after=1000", a.guest())
+	a.wantGone(ctx, a.ts.URL, "after beyond the last seq", q+"&after=1000", cookie)
 	forged := newTestServerFor(t, a, secretB)
-	c, status, err := a.dialURL(ctx, forged.URL, q, cookieHeader(cookie))
-	if err == nil {
-		_ = c.CloseNow()
-	}
-	if status != 410 {
-		t.Errorf("cookie signed with another secret: status %d, want 410", status)
-	}
+	a.wantGone(ctx, forged.URL, "cookie signed with another secret", q, cookie)
+
 	a.startRun(linearRun, cookie) // abandons r
-	a.eventuallyRefused(ctx, q, cookie, 410)
+	a.wantGone(ctx, a.ts.URL, "abandoned run", q, cookie)
+}
+
+// wantGone dials and expects the upgrade to succeed and the server to close at once with
+// 4410 "run gone": a browser can read a close code, not a handshake status (D30).
+func (a *api) wantGone(ctx context.Context, url, name, query, cookie string) {
+	a.t.Helper()
+	c, status, err := a.dialURL(ctx, url, query, cookieHeader(cookie))
+	if err != nil {
+		a.t.Errorf("%s: dial: status %d: %v, want an upgrade", name, status, err)
+		return
+	}
+	defer func() { _ = c.CloseNow() }()
+	_, _, err = c.Read(ctx)
+	if code := websocket.CloseStatus(err); code != 4410 {
+		a.t.Errorf("%s: read %v, want close 4410", name, err)
+	}
 }
 
 // newTestServerFor is a second server on the same registry with another session secret.
@@ -228,25 +248,6 @@ func newTestServerFor(t *testing.T, a *api, secret string) *httptest.Server {
 	t.Helper()
 	_, ts := newTestServer(t, Config{Registry: a.reg, Levels: a.levels, SessionSecret: []byte(secret), Clock: a.clk})
 	return ts
-}
-
-func (a *api) eventuallyRefused(ctx context.Context, query, cookie string, want int) {
-	a.t.Helper()
-	deadline := time.After(2 * time.Second)
-	for {
-		c, status, err := a.dialURL(ctx, a.ts.URL, query, cookieHeader(cookie))
-		if err == nil {
-			_ = c.CloseNow()
-		}
-		if status == want {
-			return
-		}
-		select {
-		case <-deadline:
-			a.t.Fatalf("status %d, want %d", status, want)
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
 }
 
 func TestRunSocketRejectsForeignOrigin(t *testing.T) { // item 15

@@ -27,7 +27,11 @@ changes, change it here first.
 | **Command** | A player action sent to the server (retry, rollback), applied at the next tick and recorded with it. |
 | **Command log** | The (tick, command) list of one run. Seed + command log reproduce the run. |
 | **Event** | Something the simulation emits (job started, bug caught, incident…). Sent to the client in the **envelope**. |
-| **Envelope** | Every WebSocket message: `{type, seq, tick, payload}`. |
+| **Envelope** | Every WebSocket message: `{type, seq, tick, payload}`. `seq` counts from 1 per run. |
+| **Guest session** | An anonymous session named by the signed `shipit_guest` cookie (a random id, its issue time and a version, HMAC-signed, 30 days). A run belongs to the session that started it. |
+| **Run registry** | The server's in-memory list of runs (`internal/game`). It owns one goroutine per game and enforces the per-session, per-IP and per-server limits. |
+| **Event source** | Where the client's run view gets its messages: **live** (the run socket, with resume) or **recorded** (a list of messages played back). Both feed one reducer. |
+| **Waiting / live / paused / abandoned** | A run's states: created but never attached; attached with the clock running; its connection dropped, clock stopped; freed after 30 s waiting or paused (or replaced by the session's next run). A finished run is kept 5 minutes, then freed. |
 | **Run** | One play of one level, from start to results. Saved with seed, command log, score and engine version. |
 | **Level** | A scenario: Hello Prod (tutorial, unscored), Payments, Black Friday. Public YAML plus encrypted tuning. |
 | **Season** | (level version, engine version). The leaderboard is per season; any balance change starts a new one. |

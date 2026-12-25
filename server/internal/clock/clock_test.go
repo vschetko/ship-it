@@ -57,11 +57,19 @@ func TestFakeDeliversInTimeOrderThenCreationOrder(t *testing.T) { // item 18
 	}
 	done := advance(f, 200*time.Millisecond)
 	for i, want := range []<-chan time.Time{early.C(), tick.C(), tick.C(), tm.C()} {
+		// The other channels; the expected one must not also be an "out of order" case, or
+		// select would pick between the two at random.
+		var others []<-chan time.Time
+		for _, c := range []<-chan time.Time{early.C(), tick.C(), tm.C()} {
+			if c != want {
+				others = append(others, c)
+			}
+		}
 		select {
 		case <-want:
-		case <-tick.C():
+		case <-others[0]:
 			t.Fatalf("delivery %d out of order", i)
-		case <-tm.C():
+		case <-others[1]:
 			t.Fatalf("delivery %d out of order", i)
 		case <-time.After(2 * time.Second):
 			t.Fatalf("delivery %d never came", i)

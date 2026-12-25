@@ -63,6 +63,7 @@ So "agent-written vs rewritten" is countable from `git log` for the retrospectiv
 | Determinism test | `cd server && go test -count=1 ./internal/sim/ -run Determinism` |
 | Balance report / acceptance check | `cd server && go run ./cmd/balance [-check] ../levels/samples/sample-linear.yaml ../levels/samples/sample-parallel.yaml` (flags: `-h`) |
 | Regenerate protocol types | `cd server && tygo generate` |
+| Regenerate OpenAPI code (after changing `api/openapi.yaml`) | `cd server && go generate ./internal/api` and `cd web && npm run generate:api` |
 | Web checks | `cd web && npm run lint && npm run typecheck && npm test && npm run build` |
 | Everything locally | `docker compose up --build` → http://localhost:8080 |
 | Agent guardrail tests | `python3 .claude/hooks/test_guard_edits.py && python3 -m unittest discover -s scripts -p 'test_*.py' && python3 scripts/check_agent_frontmatter.py && python3 scripts/check_settings_guards.py` |

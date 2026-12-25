@@ -20,6 +20,7 @@ import (
 
 type publicFile struct {
 	Name            *string                    `yaml:"name"`
+	Seed            *uint64                    `yaml:"seed"`
 	Brief           *string                    `yaml:"brief"`
 	RunMinutes      *int                       `yaml:"run_minutes"`
 	Runners         *int                       `yaml:"runners"`
@@ -66,6 +67,7 @@ type tuningBlockSpec struct {
 // in the tuning file so that real levels hide them by the same encryption.
 type File struct {
 	Level     sim.Level
+	Seed      uint64     // the seed every live run of the level uses (spec 0005 item 3)
 	Pipelines []Pipeline // sorted by Name
 }
 
@@ -107,6 +109,10 @@ func Load(path string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
+	seed, err := required(path, "seed", pub.Seed)
+	if err != nil {
+		return File{}, err
+	}
 	if err := addTuning(tuningPath, tun, &lvl); err != nil {
 		return File{}, err
 	}
@@ -114,7 +120,7 @@ func Load(path string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	return File{Level: lvl, Pipelines: pipes}, nil
+	return File{Level: lvl, Seed: seed, Pipelines: pipes}, nil
 }
 
 func balancePipelines(file string, in map[string]pipelineSpec, lvl sim.Level) ([]Pipeline, error) {
