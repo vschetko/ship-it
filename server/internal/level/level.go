@@ -43,6 +43,12 @@ type tuningFile struct {
 	BugPenalty               map[string]int             `yaml:"bug_penalty"`
 	DowntimePenaltyPerMinute *int                       `yaml:"downtime_penalty_per_minute"`
 	StarThresholds           []int                      `yaml:"star_thresholds"`
+	BalancePipelines         map[string]pipelineSpec    `yaml:"balance_pipelines"`
+}
+
+type pipelineSpec struct {
+	Blocks []string   `yaml:"blocks"`
+	Edges  [][]string `yaml:"edges"`
 }
 
 type interval struct {
@@ -55,26 +61,119 @@ type tuningBlockSpec struct {
 	Flaky *int           `yaml:"flaky"`
 }
 
+// File is a loaded level and the pipelines cmd/balance compares on it (spec 0004 item 9).
+// The engine never sees the pipelines: they are the level designer's reference answers, kept
+// in the tuning file so that real levels hide them by the same encryption.
+type File struct {
+	Level     sim.Level
+	Pipelines []Pipeline // sorted by Name
+}
+
+// Pipeline is a named balance pipeline.
+type Pipeline struct {
+	Name string
+	sim.Pipeline
+}
+
+// Pipeline returns the balance pipeline called name.
+func (f File) Pipeline(name string) (Pipeline, bool) {
+	for _, p := range f.Pipelines {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return Pipeline{}, false
+}
+
+// Balance pipeline names every level must have (spec 0004 item 8).
+const (
+	Minimum    = "minimum"
+	Reasonable = "reasonable"
+)
+
 // Load reads path (the public file, e.g. levels/samples/sample-linear.yaml) and its sibling
-// tuning file (sample-linear.tuning.yaml) into one sim.Level.
-func Load(path string) (sim.Level, error) {
+// tuning file (sample-linear.tuning.yaml) into one sim.Level and its balance pipelines.
+func Load(path string) (File, error) {
 	tuningPath := strings.TrimSuffix(path, ".yaml") + ".tuning.yaml"
 	var pub publicFile
 	if err := decode(path, &pub); err != nil {
-		return sim.Level{}, err
+		return File{}, err
 	}
 	var tun tuningFile
 	if err := decode(tuningPath, &tun); err != nil {
-		return sim.Level{}, err
+		return File{}, err
 	}
 	lvl, err := fromPublic(path, pub)
 	if err != nil {
-		return sim.Level{}, err
+		return File{}, err
 	}
 	if err := addTuning(tuningPath, tun, &lvl); err != nil {
-		return sim.Level{}, err
+		return File{}, err
 	}
-	return lvl, nil
+	pipes, err := balancePipelines(tuningPath, tun.BalancePipelines, lvl)
+	if err != nil {
+		return File{}, err
+	}
+	return File{Level: lvl, Pipelines: pipes}, nil
+}
+
+func balancePipelines(file string, in map[string]pipelineSpec, lvl sim.Level) ([]Pipeline, error) {
+	const field = "balance_pipelines"
+	if in == nil {
+		return nil, fieldError(file, field, "missing")
+	}
+	for _, name := range []string{Minimum, Reasonable} {
+		if _, ok := in[name]; !ok {
+			return nil, fieldError(file, field, "pipeline %q missing", name)
+		}
+	}
+	out := make([]Pipeline, 0, len(in))
+	for _, name := range sortedKeys(in) {
+		spec, f := in[name], field+"."+name
+		p := Pipeline{Name: name}
+		if spec.Blocks == nil {
+			return nil, fieldError(file, f+".blocks", "missing")
+		}
+		if spec.Edges == nil {
+			return nil, fieldError(file, f+".edges", "missing")
+		}
+		for i, b := range spec.Blocks {
+			k, err := blockKind(file, fmt.Sprintf("%s.blocks[%d]", f, i), b)
+			if err != nil {
+				return nil, err
+			}
+			if name == Minimum && !slices.Contains(lvl.Required, k) {
+				return nil, fieldError(file, f+".blocks", "%q is not a required block; minimum uses only the required blocks", b)
+			}
+			p.Blocks = append(p.Blocks, k)
+		}
+		for i, e := range spec.Edges {
+			ef := fmt.Sprintf("%s.edges[%d]", f, i)
+			if len(e) != 2 {
+				return nil, fieldError(file, ef, "has %d names, want a pair [from, to]", len(e))
+			}
+			for _, node := range e {
+				if node != sim.Start {
+					if _, err := blockKind(file, ef, node); err != nil {
+						return nil, err
+					}
+				}
+			}
+			p.Edges = append(p.Edges, sim.Edge{From: e[0], To: e[1]})
+		}
+		// The engine doesn't enforce required blocks (the pipeline validator does, days 7-8),
+		// so the loader does: the check must compare pipelines a player could build.
+		for _, req := range lvl.Required {
+			if !slices.Contains(p.Blocks, req) {
+				return nil, fieldError(file, f+".blocks", "lacks the required block %q", req)
+			}
+		}
+		if _, err := sim.New(lvl, p.Pipeline, 1); err != nil {
+			return nil, fieldError(file, f, "the engine can't run it: %v", err)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 func decode(path string, into any) error {

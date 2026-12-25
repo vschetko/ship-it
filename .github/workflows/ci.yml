@@ -46,6 +46,10 @@ jobs:
         env:
           GOMAXPROCS: "1"
         run: go test -count=1 -run Determinism ./internal/sim/
+      # A reasonable pipeline must clearly beat a bare minimum one on every level, on held-out
+      # seeds (spec 0004 items 17-20, 25). Day 9 adds the real levels here, with -redact.
+      - name: Balance check on the sample levels
+        run: go run ./cmd/balance -check ../levels/samples/sample-linear.yaml ../levels/samples/sample-parallel.yaml
       - name: Protocol types are up to date
         run: |
           tygo generate
@@ -102,6 +106,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the golden bump check compares the PR with its merge base
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -113,3 +118,11 @@ jobs:
         run: python3 scripts/check_agent_frontmatter.py
       - name: Permission deny rules check (spec 0002 item 9)
         run: python3 scripts/check_settings_guards.py
+      # Golden files may change without an engine bump only when no core code changed with
+      # them (spec 0004 item 24). bin/check runs it against origin/main.
+      - name: Golden files and engine version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 scripts/check_golden_bump.py "origin/$BASE_REF"

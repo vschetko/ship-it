@@ -21,6 +21,18 @@ func TestSimCoreHasNoDeterminismViolations(t *testing.T) {
 	}
 }
 
+// Spec 0004 item 7 / D15: the bot follows the core's determinism rules (no go statements,
+// floats, channels or select).
+func TestBotHasNoDeterminismViolations(t *testing.T) {
+	vs, err := simrules.CheckDir("../bot")
+	if err != nil {
+		t.Fatalf("CheckDir(../bot): %v", err)
+	}
+	for _, v := range vs {
+		t.Errorf("%s: determinism rule %q broken in internal/bot", v.Pos, v.Rule)
+	}
+}
+
 func rules(t *testing.T, fixture string) []string {
 	t.Helper()
 	vs, err := simrules.CheckDir(filepath.Join("testdata", fixture))

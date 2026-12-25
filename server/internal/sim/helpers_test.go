@@ -271,11 +271,11 @@ var sampleNames = []string{"sample-linear", "sample-parallel"}
 
 func loadSample(t *testing.T, name string) sim.Level {
 	t.Helper()
-	lvl, err := level.Load(filepath.Join("..", "..", "..", "levels", "samples", name+".yaml"))
+	f, err := level.Load(filepath.Join("..", "..", "..", "levels", "samples", name+".yaml"))
 	if err != nil {
 		t.Fatalf("level.Load(%s): %v", name, err)
 	}
-	return lvl
+	return f.Level
 }
 
 // samplePipeline is the pipeline each sample's brief describes (contract).

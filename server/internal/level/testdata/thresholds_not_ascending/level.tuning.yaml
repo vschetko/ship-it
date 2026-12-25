@@ -10,3 +10,10 @@ deploy_points: 10
 bug_penalty: {style: 1, logic: 2, integration: 3, vulnerability: 4, production-only: 5}
 downtime_penalty_per_minute: 2
 star_thresholds: [30, 20, 10]
+balance_pipelines:
+  minimum:
+    blocks: [build, prod]
+    edges: [[start, build], [build, prod]]
+  reasonable:
+    blocks: [lint, build, prod]
+    edges: [[start, lint], [lint, build], [build, prod]]

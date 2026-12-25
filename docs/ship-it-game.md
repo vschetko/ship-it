@@ -204,9 +204,13 @@ pipeline. The server runs the simulation and streams events over WebSocket.
 3. **Black Friday:** high commit rate, tight runner pool, production-only bugs, so canary is
    what makes it winnable. The goal is a good trade-off, not a perfect run. 60 s run.
 
-**Balance acceptance:** for every level, `cmd/balance` (about 1,000 seeds, played by the
-`bot` package) must show a bare minimum pipeline scoring below a reasonable one, across
-seeds.
+**Balance acceptance:** for every level, `cmd/balance` plays a bare `minimum` pipeline and
+a `reasonable` one with the `bot` package (best play: Attentive, 1-tick reaction) on 1,000
+**held-out seeds** (from 100001; tuning and reports use seeds from 1). The level passes when
+`reasonable` scores strictly higher on at least 80% of the seeds, compared seed by seed, and
+has the higher median and the higher mean (spec 0004 items 17–18). CI runs this check on
+every level; for the encrypted real levels it prints only PASS or FAIL, because CI logs are
+public.
 
 ### Level data
 

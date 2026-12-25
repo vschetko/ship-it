@@ -1,0 +1,11 @@
+name: faillevel
+brief: Reasonable is the same pipeline as minimum.
+run_minutes: 10
+runners: 2
+available_blocks: [lint, unit, build, prod]
+required_blocks: [build, prod]
+blocks:
+  lint: {minutes: 1, runners: 1}
+  unit: {minutes: 1, runners: 1}
+  build: {minutes: 1, runners: 1}
+  prod: {minutes: 1, runners: 1}

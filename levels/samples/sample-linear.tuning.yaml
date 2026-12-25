@@ -2,7 +2,7 @@
 # them readable. Rates are in thousandths, durations in game minutes. Commits arrive a
 # little slower than the runners can clear them, so queues form but don't grow forever.
 commit_interval_minutes: {min: 5, max: 8}
-bug_mix: {style: 120, logic: 150, integration: 60}
+bug_mix: {style: 150, logic: 180, integration: 60}
 blocks:
   lint: {catch: {style: 850}, flaky: 30}
   unit: {catch: {logic: 700}, flaky: 80}
@@ -11,6 +11,15 @@ blocks:
 flaky_timeout_minutes: 4
 incident_delay_minutes: {style: 6, logic: 3, integration: 2, vulnerability: 4, production-only: 1}
 deploy_points: 10
-bug_penalty: {style: 3, logic: 8, integration: 12, vulnerability: 20, production-only: 15}
+bug_penalty: {style: 6, logic: 16, integration: 14, vulnerability: 20, production-only: 15}
 downtime_penalty_per_minute: 2
 star_thresholds: [30, 60, 90]
+# The pipelines cmd/balance compares (spec 0004 item 10). minimum uses only the required
+# blocks; reasonable must beat it on the check seeds.
+balance_pipelines:
+  minimum:
+    blocks: [build, prod]
+    edges: [[start, build], [build, prod]]
+  reasonable:
+    blocks: [lint, unit, build, prod]
+    edges: [[start, lint], [lint, unit], [unit, build], [build, prod]]
