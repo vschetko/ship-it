@@ -140,7 +140,9 @@ func (s *Server) play(parent context.Context, c *websocket.Conn, gc *game.Conn) 
 			cancel()
 		}
 	})
+	writerDone := make(chan struct{})
 	pumps.Go(func() {
+		defer close(writerDone)
 		defer cancel()
 		for msg := range gc.Messages() {
 			wctx, wcancel := context.WithTimeout(ctx, writeTimeout)
@@ -158,15 +160,22 @@ func (s *Server) play(parent context.Context, c *websocket.Conn, gc *game.Conn) 
 
 	for {
 		code, why := s.readCommand(ctx, c, gc)
-		if code == 0 {
+		switch {
+		case code == 0:
 			continue
-		}
-		if code > 0 {
+		case code == gameEnded:
+			// The game ended the connection while a command was on its way: let the writer
+			// send what is left and the close code before anything is cancelled.
+			<-writerDone
+		case code > 0:
 			_ = c.Close(code, why)
 		}
 		return
 	}
 }
+
+// gameEnded is readCommand's answer when the game had already ended the connection.
+const gameEnded websocket.StatusCode = -2
 
 // readCommand reads one client message and passes it to the game. It returns 0 to go on,
 // -1 when the connection is over, or the close code for a policy violation (spec 0005
@@ -198,7 +207,7 @@ func (s *Server) readCommand(ctx context.Context, c *websocket.Conn, gc *game.Co
 	case errors.Is(err, game.ErrTooManyCommands):
 		return websocket.StatusPolicyViolation, closeText[game.ReasonPolicy]
 	case err != nil:
-		return -1, "" // the game ended the connection; the writer says why
+		return gameEnded, "" // the writer sends the rest and says why
 	}
 	return 0, ""
 }

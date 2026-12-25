@@ -84,12 +84,21 @@ describe('reduce (item 36)', () => {
     expect(after(events, [job('job_cancelled')]).blocks.lint).toEqual(empty);
   });
 
-  it("removes a dropped commit's failed job in that block only", () => {
+  it("removes a dropped commit's failed jobs in every block, and only that commit's", () => {
     const s = after(
-      [...failed, job('job_queued', 2), job('job_started', 2), job('job_failed', 2)],
+      [
+        ...failed,
+        job('job_queued', 2),
+        job('job_started', 2),
+        job('job_failed', 2),
+        job('job_queued', 1, 'unit'),
+        job('job_started', 1, 'unit'),
+        job('job_failed', 1, 'unit'),
+      ],
       [{ kind: 'commit_dropped', commit: 1, block: 'lint' }],
     );
     expect(s.blocks.lint).toEqual({ ...empty, failed: [{ commit: 2, attempt: 1 }] });
+    expect(s.blocks.unit).toEqual(empty);
   });
 
   it('tracks active incidents and deploys', () => {

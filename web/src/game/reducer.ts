@@ -124,10 +124,11 @@ function apply(state: RunState, e: Event): RunState {
         failed: without(j.failed, commit),
       }));
     case 'retry':
-    case 'commit_dropped':
       return update((j) => ({ ...j, failed: without(j.failed, commit) }));
+    case 'commit_dropped':
     case 'commit_rejected': {
-      // A rejected commit is over: none of its failed jobs can be retried.
+      // A dropped or rejected commit is over: none of its failed jobs, in any block, can be
+      // retried (the engine sends one drop event, for the job that timed out).
       const blocks = Object.fromEntries(
         Object.entries(state.blocks).map(([b, j]) => [
           b,
