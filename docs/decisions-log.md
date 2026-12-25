@@ -148,7 +148,7 @@ The spec's Decisions (D1-D38) and Trade-offs (T1-T12) are the detailed record; o
 
 ## Days 5-6 run phase decisions (PR #29, spec 0005)
 
-The spec's Decisions (D1-D51) and Trade-offs (T1-T10) are the detailed record; only what changes or extends earlier rows, or ADRs, is here. [PR #29](https://github.com/vschetko/ship-it/pull/29)
+The spec's Decisions (D1-D53) and Trade-offs (T1-T10) are the detailed record; only what changes or extends earlier rows, or ADRs, is here. [PR #29](https://github.com/vschetko/ship-it/pull/29)
 
 | Decision | Why |
 |---|---|
@@ -162,8 +162,8 @@ The spec's Decisions (D1-D51) and Trade-offs (T1-T10) are the detailed record; o
 | The wire carries a commit's bug type only on `commit_rejected`, `incident_started` and `incident_resolved` (D50). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Those are the moments the game reveals it |
 | `internal/game` stays outside the owner-review zone; `code-review` runs at high effort (D24, T10). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Review zones guard contracts, determinism and guardrails; concurrency is guarded by `-race`, owned goroutines and stricter review |
 | `SESSION_SECRET` comes from the GitHub "production" Environment through the Deploy workflow; the tracked `.kamal/secrets` references it by name, never by value (D25, D49). [PR #29](https://github.com/vschetko/ship-it/pull/29) | Production refuses to start without it, and the file is in git |
-| On a deploy, the client shows ADR 0002's "Server updated — this run won't count" for close 1001 with the reason "server updated", instead of reconnecting into 4410 and "This run is gone"; any other 1001 still reconnects (spec 0005 D52, owner, 2026-12-25). **Decided**, in the follow-up PR after #31. | ADR 0002 promises the message; the reason text tells a server shutdown from a proxy's 1001, so a still-live run isn't given up |
-| On a real deploy, kamal-proxy drops the sockets before the 1001 can be sent, so each server process names itself with a random instance id: `run_started` carries it, and every 4410 close names the current one. A 4410 from another instance means "Server updated" (spec 0005 D53, owner, 2026-12-25; changes ADR 0002, Amendment 2). | The only party that can say it after the proxy cuts the socket is the new server; the reason is the same for every run id, so it reveals nothing about which exist (D30). Cost: a crash restart also says "Server updated"; restart timing becomes public (deploys already are, through `/up`); one more field in the contract |
+| On a deploy, the client shows ADR 0002's "Server updated — this run won't count" for close 1001 with the reason "server updated", instead of reconnecting into 4410 and "This run is gone"; any other 1001 still reconnects (spec 0005 D52, owner, 2026-12-25). [PR #32](https://github.com/vschetko/ship-it/pull/32) | ADR 0002 promises the message; the reason text tells a server shutdown from a proxy's 1001, so a still-live run isn't given up |
+| On a real deploy, kamal-proxy drops the sockets before the 1001 can be sent, so each server process names itself with a random instance id: `run_started` carries it, and every 4410 close names the current one. A 4410 from another instance means "Server updated" (spec 0005 D53, owner, 2026-12-25; changes ADR 0002, Amendment 2). [PR #32](https://github.com/vschetko/ship-it/pull/32) | The only party that can say it after the proxy cuts the socket is the new server; the reason is the same for every run id, so it reveals nothing about which exist (D30). Cost: a crash restart also says "Server updated"; restart timing becomes public (deploys already are, through `/up`); one more field in the contract |
 | TanStack Query and Tailwind stay in the planned stack, marked "not adopted yet": spec 0005 calls `openapi-fetch` directly and uses plain CSS (D9) (owner, 2026-12-25). | Decide when a slice needs caching or more styling |
 
 ## Day-1 checks

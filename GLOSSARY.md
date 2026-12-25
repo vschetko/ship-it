@@ -30,6 +30,7 @@ changes, change it here first.
 | **Envelope** | Every WebSocket message: `{type, seq, tick, payload}`. `seq` counts from 1 per run. |
 | **Guest session** | An anonymous session named by the signed `shipit_guest` cookie (a random id, its issue time and a version, HMAC-signed, 30 days). A run belongs to the session that started it. |
 | **Run registry** | The server's in-memory list of runs (`internal/game`). It owns one goroutine per game and enforces the per-session, per-IP and per-server limits. |
+| **Instance id** | A random id each server process makes at start. A run doesn't outlive its process, so when a 4410 names another instance than `run_started` did, the client knows a deploy or restart ended the run (spec 0005 D53). |
 | **Event source** | Where the client's run view gets its messages: **live** (the run socket, with resume) or **recorded** (a list of messages played back). Both feed one reducer. |
 | **Waiting / live / paused / abandoned** | A run's states: created but never attached; attached with the clock running; its connection dropped, clock stopped; freed after 30 s waiting or paused (or replaced by the session's next run). A finished run is kept 5 minutes, then freed. |
 | **Run** | One play of one level, from start to results. Saved with seed, command log, score and engine version. |
