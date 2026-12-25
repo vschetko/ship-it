@@ -52,9 +52,9 @@ in one Go process.
 
 | Tech | Covers |
 |---|---|
-| **Golden-file tests** | Same seed + commands → the same event log, byte for byte. CI fails if golden files change but `engine_version` doesn't |
+| **Golden-file tests** | Same seed + commands → the same event log, byte for byte. Golden files change only with an `engine_version` bump or a level retune; CI fails a retune that carries an engine change |
 | **Determinism test in CI** | About 500 seeds run twice and compared, once with `GOMAXPROCS=1`; on the sample levels and on the decrypted real levels |
-| **`cmd/balance`** | Score distributions across about 1,000 seeds; a bare minimum pipeline must lose to a reasonable one |
+| **`cmd/balance`** | Score distributions across about 1,000 seeds; on held-out seeds a bare minimum pipeline must lose to a reasonable one (spec 0004) |
 | **`go test -race`** | The concurrent server around the core |
 | **Integration tests** | Against the Postgres in `docker compose` |
 | **Vitest + React Testing Library** | Frontend units and components |

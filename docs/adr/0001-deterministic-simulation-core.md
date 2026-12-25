@@ -8,6 +8,7 @@
 - **Updated:** 2026-12-12, after the consistency review: the worker pool's role (Q42),
   integer-only maths, how randomness is used, `engine_version` discipline
 - **Amended:** 2026-12-23 by spec 0003 (D3): keyed random streams, see "Amendment" below
+- **Amended:** 2026-12-25 by spec 0004 (D21, D24, D36): golden files and level retunes, see "Amendment 2" below
 
 ## Context
 
@@ -176,7 +177,7 @@ bounded worker pool for re-running submitted runs.
 |---|---|
 | An agent or a human slips nondeterminism into `internal/sim` | Lint rules + determinism test in CI (below) |
 | Re-simulating runs is mistaken for anti-cheat | Present it as a **determinism check in production**. The server is authoritative, so the live score is already trusted. Players hit far more seeds and command timings than CI does, so a re-run can catch nondeterminism that slipped past the tests (the FoundationDB idea on a small scale). |
-| Engine changes invalidate stored runs | Store an `engine_version` with each run. CI fails if golden files change but `engine_version` doesn't. A new `engine_version` starts a new leaderboard season (Q36). |
+| Engine changes invalidate stored runs | Store an `engine_version` with each run. Golden files change only with an `engine_version` bump or a level retune, and CI fails a retune that carries an engine change (Amendment 2). A new `engine_version` starts a new leaderboard season (Q36). |
 | A big game state per tick could slow the writer | Send diffs/events, not snapshots. The bounded buffer and resync-on-overflow protect the server. |
 
 ### Changes to the CV and README wording
@@ -259,3 +260,21 @@ Why:
 
 Changing a key or the range maths changes behaviour, so it needs an `EngineVersion` bump
 like any other behaviour change.
+
+## Amendment 2 (2026-12-25, spec 0004 D21, D24, D36): golden files and level retunes
+
+A golden file can change for two reasons: the engine changed, or a sample level was
+retuned. Only the first should bump `engine_version`, because a bump starts a new season
+(Q36) and a level change already does that through the level version. So:
+
+- each golden header records `level_sha256`, a fingerprint of the loaded level, and the
+  `-update` guard rewrites changed events after an `engine_version` bump **or** a fingerprint
+  change;
+- one golden file, `fixture-strict`, uses a level written in Go in the test, so it never
+  changes with a retune: for it, changed events always need a bump;
+- `scripts/check_golden_bump.py`, run in CI on every pull request, fails a change that
+  rewrites golden files without a bump while also changing non-test code in
+  `server/internal/sim` or `server/go.mod`/`go.sum` (the toolchain is part of the engine).
+
+Together these let a retune skip the bump without letting an engine change ride along with it.
+

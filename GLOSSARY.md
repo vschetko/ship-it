@@ -31,6 +31,6 @@ changes, change it here first.
 | **Run** | One play of one level, from start to results. Saved with seed, command log, score and engine version. |
 | **Level** | A scenario: Hello Prod (tutorial, unscored), Payments, Black Friday. Public YAML plus encrypted tuning. |
 | **Season** | (level version, engine version). The leaderboard is per season; any balance change starts a new one. |
-| **Engine version** | A number bumped whenever simulation behaviour changes. Golden-file changes need a bump. |
+| **Engine version** | A number bumped whenever simulation behaviour changes. Golden-file changes need a bump, unless only a level was retuned (its fingerprint changed and no engine code did). |
 | **Golden file** | The saved, known-good event log of a scenario. A test fails if output differs. |
 | **Slice** | One vertical piece of work: spec → tests → code → one PR. |
