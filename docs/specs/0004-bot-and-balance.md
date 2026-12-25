@@ -243,6 +243,25 @@ security, AI-first practice and common sense, before the draft.
 | D26 | The report also runs a human-like delay (30 ticks); the check stays at 1 |
 | D27 | Level retunes: a before/after table and the owner's sign-off; `-seeds` capped at 100,000 |
 
+### Decided during implementation (owner, 2026-12-25)
+
+Questions from `test-writer`, the API contract, the implementation and the reviews, where the
+spec was silent. All accepted as implemented.
+
+| # | Decision |
+|---|---|
+| D28 | `Play` drops commands stamped after End without logging them; a policy is used for one run only |
+| D29 | Attentive decides a tick ahead: a rollback count sees every deploy landed before the rollbacks apply, and none after |
+| D30 | With `-json -check` the verdicts go inside the JSON, with no text lines; `-redact` with `-json` is a usage error |
+| D31 | Exit 2 also covers run errors (e.g. cancellation); `-h` exits 0 |
+| D32 | Bad `Options` (seeds out of range, workers < 1) return an error; `Compare` panics on empty or unequal inputs; Idle's command log is `[]`, not `null`; the deployment-frequency mean covers every seed |
+| D33 | Every balance pipeline must contain all the required blocks, so `minimum` is exactly the required blocks; the engine doesn't enforce them (code-review) |
+| D34 | Under `-redact`, errors name only the level file; details appear when run locally without it (code-review, D22) |
+| D35 | When seeds fail, the error names the lowest failing seed, for any worker count (sim-auditor) |
+| D36 | The golden bump check counts `server/go.mod` and `go.sum` as engine changes (sim-auditor) |
+| D37 | The strict fixture covers every event kind except `commit_dropped` (its policy always retries); accepted, as sample golden files and rule tests cover drops |
+| D38 | Main-session test changes: one expectation narrowed to Idle (spec 0003 D12), one variable renamed for lint; item 24's Python tests and the review-fix tests written by the main session |
+
 ## Trade-offs
 
 | # | Trade-off | Why this way |
@@ -262,4 +281,4 @@ security, AI-first practice and common sense, before the draft.
 
 ## Open questions
 
-None so far. Questions found while writing the tests go here, and to the owner.
+None. The questions raised while building were answered as D28–D38.
