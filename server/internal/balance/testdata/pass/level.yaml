@@ -9,3 +9,4 @@ blocks:
   unit: {minutes: 1, runners: 1}
   build: {minutes: 1, runners: 1}
   prod: {minutes: 1, runners: 1}
+seed: 1

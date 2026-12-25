@@ -1,0 +1,155 @@
+// Spec 0005 item 35: the live event source.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ServerMessage } from '../protocol/messages';
+import { liveSource } from './liveSource';
+import type { SourceStatus } from './source';
+import { FakeWebSocket } from './testdata/fakeWebSocket';
+import { runStarted, tick } from './testdata/messages';
+
+const WS = FakeWebSocket as unknown as typeof WebSocket;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  FakeWebSocket.reset();
+});
+afterEach(() => vi.useRealTimers());
+
+function subscribe(url?: string) {
+  const source = liveSource({ runId: 'abc', url, WebSocketImpl: WS });
+  const messages: ServerMessage[] = [];
+  const statuses: SourceStatus[] = [];
+  source.subscribe(
+    (m) => messages.push(m),
+    (s) => statuses.push(s),
+  );
+  return { source, messages, statuses };
+}
+
+const sockets = () => FakeWebSocket.instances.length;
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+describe('liveSource (item 35)', () => {
+  it('connects from seq 0, reports connected and delivers messages', () => {
+    const { messages, statuses } = subscribe();
+    expect(FakeWebSocket.last.url).toBe('/ws?run=abc&after=0');
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverSends(runStarted());
+    FakeWebSocket.last.serverSends(tick(0));
+    expect(statuses.at(-1)).toBe('connected');
+    expect(messages).toEqual([runStarted(), tick(0)]);
+  });
+
+  it('uses the url it is given', () => {
+    subscribe('ws://game.example/ws');
+    expect(FakeWebSocket.last.url).toBe('ws://game.example/ws?run=abc&after=0');
+  });
+
+  it('reconnects after the last seq and drops messages it already delivered', async () => {
+    const { messages, statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverSends(runStarted());
+    FakeWebSocket.last.serverSends(tick(0));
+    FakeWebSocket.last.serverCloses(1006);
+    expect(statuses.at(-1)).toBe('reconnecting');
+    await wait(249);
+    expect(sockets()).toBe(1);
+    await wait(1);
+    expect(sockets()).toBe(2);
+    expect(FakeWebSocket.last.url).toBe('/ws?run=abc&after=2');
+    FakeWebSocket.last.serverOpens();
+    expect(statuses.at(-1)).toBe('connected');
+    FakeWebSocket.last.serverSends(tick(0));
+    FakeWebSocket.last.serverSends(tick(1));
+    expect(messages.map((m) => m.seq)).toEqual([1, 2, 3]);
+  });
+
+  it('resumes after a 4001 (too slow)', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverSends(runStarted());
+    FakeWebSocket.last.serverCloses(4001);
+    expect(statuses.at(-1)).toBe('reconnecting');
+    await wait(250);
+    expect(FakeWebSocket.last.url).toBe('/ws?run=abc&after=1');
+  });
+
+  it('backs off 250, 500, 1000, 2000, then 4000 ms, and counts a failed handshake as a drop', async () => {
+    const { statuses } = subscribe();
+    for (const delay of [250, 500, 1000, 2000, 4000, 4000]) {
+      const before = sockets();
+      FakeWebSocket.last.serverCloses(1006);
+      expect(statuses.at(-1)).toBe('reconnecting');
+      await wait(delay - 1);
+      expect(sockets()).toBe(before);
+      await wait(1);
+      expect(sockets()).toBe(before + 1);
+    }
+  });
+
+  it('starts the backoff again after a successful reconnect', async () => {
+    subscribe();
+    FakeWebSocket.last.serverCloses(1006);
+    await wait(250);
+    FakeWebSocket.last.serverCloses(1006);
+    await wait(500);
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1006);
+    await wait(250);
+    expect(sockets()).toBe(4);
+  });
+
+  it('reports gone once 30 s have passed since the drop', async () => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(1006);
+    let failed = sockets();
+    for (let ms = 0; ms < 27_000; ms += 250) {
+      await wait(250);
+      if (sockets() > failed) {
+        failed = sockets();
+        FakeWebSocket.last.serverCloses(1006);
+      }
+    }
+    expect(statuses).not.toContain('gone');
+    for (let ms = 27_000; ms < 32_000; ms += 250) {
+      await wait(250);
+      if (sockets() > failed) {
+        failed = sockets();
+        FakeWebSocket.last.serverCloses(1006);
+      }
+    }
+    expect(statuses.at(-1)).toBe('gone');
+    await wait(60_000);
+    expect(sockets()).toBe(failed);
+  });
+
+  it.each([
+    [1000, 'ended'],
+    [4002, 'gone'],
+  ] as const)('close %i reports %s and does not reconnect', async (code, status) => {
+    const { statuses } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    FakeWebSocket.last.serverCloses(code);
+    await wait(60_000);
+    expect(statuses.at(-1)).toBe(status);
+    expect(sockets()).toBe(1);
+  });
+
+  it('sends a command', () => {
+    const { source } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    source.send?.({ kind: 'retry', job: { commit: 3, block: 'unit' } });
+    expect(FakeWebSocket.last.sent.map((s) => JSON.parse(s) as unknown)).toEqual([
+      { type: 'command', payload: { kind: 'retry', job: { commit: 3, block: 'unit' } } },
+    ]);
+  });
+
+  it('close() closes the socket and does not reconnect', async () => {
+    const { source } = subscribe();
+    FakeWebSocket.last.serverOpens();
+    source.close();
+    await wait(60_000);
+    expect(FakeWebSocket.last.closedByClient).toBe(true);
+    expect(sockets()).toBe(1);
+  });
+});
