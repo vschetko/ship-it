@@ -71,6 +71,7 @@ func (r *run) loop(ctx context.Context) {
 		Payload: protocol.RunStartedPayload{
 			RunID: r.id, Level: r.level, Pipeline: wirePipeline(r.pipeline),
 			EndTick: int64(r.g.End()), TicksPerMinute: sim.TicksPerMinute,
+			Instance: r.reg.cfg.Instance,
 		},
 	})
 	r.logEvent("created")

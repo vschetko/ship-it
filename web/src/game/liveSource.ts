@@ -1,6 +1,7 @@
 // The live event source (spec 0005 item 35): the run socket, with resume.
 import {
   CloseGone,
+  CloseReasonGonePrefix,
   CloseReasonServerUpdated,
   CloseReplaced,
   type CommandPayload,
@@ -40,6 +41,8 @@ export function liveSource({
 }: LiveSourceOptions): RunSource {
   let socket: WebSocket | null = null;
   let lastSeq = 0;
+  // The server process that holds the run, from run_started (D53).
+  let instance: string | null = null;
   let attempt = 0;
   let droppedAt: number | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -118,6 +121,7 @@ export function liveSource({
       const message = JSON.parse(String(e.data)) as ServerMessage;
       if (message.seq <= lastSeq) return; // already delivered before a reconnect
       lastSeq = message.seq;
+      if (message.type === 'run_started') instance = message.payload.instance;
       onMessage(message);
     };
     ws.onclose = (e: CloseEvent) => {
@@ -125,6 +129,17 @@ export function liveSource({
       socket = null;
       clearWatchdog();
       if (e.code === 1000) return stop('ended');
+      // A run doesn't outlive its server: a 4410 from another instance than run_started
+      // named means a deploy replaced the server. kamal-proxy cuts sockets without a close
+      // frame when a deploy drains, so this, not the 1001 below, is what players see (D53).
+      if (
+        e.code === CloseGone &&
+        instance !== null &&
+        e.reason.startsWith(CloseReasonGonePrefix) &&
+        e.reason !== CloseReasonGonePrefix + instance
+      ) {
+        return stop('updated');
+      }
       if (e.code === CloseReplaced || e.code === CloseGone) return stop('gone');
       // The server stopped for a deploy: the run died with it, so reconnecting would only
       // find 4410 (D52). Any other 1001 resumes like a drop.

@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-12
 - **Amended:** 2026-12-25 by spec 0005 (D51): WebSocket ping timing, see "Amendment" below
+- **Amended:** 2026-12-25 by spec 0005 (D52, D53): how players learn a deploy ended their run, see "Amendment 2" below
 - **Related:** cv-app ADR 0001 (services beside the CV app on one VPS), cv-app ADR 0004
   (SQLite there; services choose their own database), cv-app ADR 0005 (web traffic only
   through a Cloudflare Tunnel); [decisions-log.md](../decisions-log.md) Q28, Q30, Q38, Q39,
@@ -37,7 +38,8 @@ kamal-proxy about 100 MB together.
   started by hand from a manual workflow. The workflow reads the number of games in progress
   from `/up` and refuses while any are running, unless forced. On shutdown, the app tells
   connected players "Server updated — this run won't count" and closes within Kamal's
-  default 10-second stop for proxied containers.
+  default 10-second stop for proxied containers. (Amended: kamal-proxy cuts the sockets
+  first, so the new server says it, see "Amendment 2" below.)
 - **WebSockets:** the server pings every 30 s, because Cloudflare closes idle WebSockets
   (about 100 s according to community sources). (Amended: every 5 s, see "Amendment" below.)
 - **Client IP** for rate limits comes from `CF-Connecting-IP`; every request reaches the app
@@ -91,3 +93,16 @@ D42). A 30 s ping still kept Cloudflare from closing idle sockets, but it could 
 60 s, a whole run, to notice a link that dropped silently, and the game kept running. Now a
 silent drop pauses the game within about 8 s; the client also treats 3 s without a message
 as a drop and resumes. The cost is about 12 small frames a minute per connection.
+
+## Amendment 2 (2026-12-25, spec 0005 D52, D53): telling players a deploy ended their run
+
+The old server's 1001 "server updated" can't carry the message on a deploy. kamal-proxy
+cancels every upgraded connection to the old container as soon as it starts draining it,
+before Kamal stops the app, and sends no close frame. The player's socket just drops; the
+client reconnects to the new server, which has never heard of the run.
+
+So the new server says it. Each server process makes a random instance id at start;
+`run_started` carries it, and every 4410 close names the current instance. A client whose
+run started on another instance shows "Server updated — this run won't count." The 1001 path
+stays for setups without the proxy (local Docker, a stop with no deploy). After launch,
+deploys refuse while games run unless forced, so this mostly matters before launch.

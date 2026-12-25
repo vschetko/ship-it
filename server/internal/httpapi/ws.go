@@ -37,7 +37,16 @@ var closeText = map[game.CloseReason]string{
 	game.ReasonReplaced: "replaced by a newer connection",
 	game.ReasonShutdown: protocol.CloseReasonServerUpdated,
 	game.ReasonPolicy:   "too many commands",
-	game.ReasonGone:     "run gone",
+	// ReasonGone's reason is goneReason: it names the server instance (D53).
+}
+
+// goneReason is the reason of every 4410 close: the same for any run id, naming this server
+// process so a client whose run started on another one knows a deploy ended it (D30, D53).
+func (s *Server) goneReason() string {
+	if s.reg == nil {
+		return protocol.CloseReasonGonePrefix
+	}
+	return protocol.CloseReasonGonePrefix + s.reg.Instance()
 }
 
 // pinger is the part of *websocket.Conn that keepAlive needs.
@@ -119,7 +128,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		if err != nil && !errors.Is(err, game.ErrGone) && !errors.Is(err, game.ErrBadAfter) {
 			s.log.Info("attach failed", slog.String("err", err.Error()))
 		}
-		_ = c.Close(protocol.CloseGone, closeText[game.ReasonGone])
+		_ = c.Close(protocol.CloseGone, s.goneReason())
 		return
 	}
 	s.play(r.Context(), c, gc)
@@ -155,7 +164,11 @@ func (s *Server) play(parent context.Context, c *websocket.Conn, gc *game.Conn) 
 		}
 		// The game ended the connection: say why.
 		if reason := gc.Reason(); reason != game.ReasonNone {
-			_ = c.Close(websocket.StatusCode(reason.Code()), closeText[reason])
+			text := closeText[reason]
+			if reason == game.ReasonGone {
+				text = s.goneReason()
+			}
+			_ = c.Close(websocket.StatusCode(reason.Code()), text)
 		}
 	})
 

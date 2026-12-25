@@ -66,6 +66,9 @@ type Config struct {
 	AttachTimeout        time.Duration
 	ResumeTimeout        time.Duration
 	FinishedTTL          time.Duration
+	// Instance names this server process in run_started and 4410 closes (D53). Empty means
+	// 64 random bits, made by NewRegistry.
+	Instance string
 }
 
 func (c *Config) defaults() {
@@ -120,6 +123,9 @@ type Registry struct {
 // NewRegistry returns a registry whose game goroutines live until ctx ends or Close.
 func NewRegistry(ctx context.Context, cfg Config) *Registry {
 	cfg.defaults()
+	if cfg.Instance == "" {
+		cfg.Instance = newInstance()
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &Registry{cfg: cfg, clock: cfg.Clock, log: cfg.Logger, ctx: ctx, cancel: cancel, runs: map[string]*run{}}
 }
@@ -306,6 +312,18 @@ func (g *Registry) Wait(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// Instance names this server process: a run doesn't outlive it (D53).
+func (g *Registry) Instance() string { return g.cfg.Instance }
+
+// newInstance returns 64 random bits, base64url without padding: 11 characters. It names a
+// process, not a secret, so a failed read can't happen in practice: crypto/rand doesn't
+// fail on supported platforms (Go 1.24+), and it would crash the program rather than return.
+func newInstance() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 // newID returns 128 random bits, base64url without padding: 22 characters.

@@ -12,7 +12,10 @@ export const pipeline = {
   ],
 };
 
-export function runStarted(p: { blocks: string[]; edges: string[][] } = pipeline): ServerMessage {
+export function runStarted(
+  p: { blocks: string[]; edges: string[][] } = pipeline,
+  instance = 'inst-a',
+): ServerMessage {
   return {
     type: 'run_started',
     seq: 1,
@@ -23,6 +26,7 @@ export function runStarted(p: { blocks: string[]; edges: string[][] } = pipeline
       pipeline: p,
       endTick: 600,
       ticksPerMinute: 10,
+      instance,
     },
   };
 }

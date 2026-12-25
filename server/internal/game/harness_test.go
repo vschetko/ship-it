@@ -162,6 +162,7 @@ type message struct {
 		Pipeline       protocol.Pipeline `json:"pipeline"`
 		EndTick        int64             `json:"endTick"`
 		TicksPerMinute int64             `json:"ticksPerMinute"`
+		Instance       string            `json:"instance"`
 		Events         []protocol.Event  `json:"events"`
 		Score          *int              `json:"score"`
 	} `json:"payload"`

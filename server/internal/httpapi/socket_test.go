@@ -242,6 +242,12 @@ func (a *api) wantGone(ctx context.Context, url, name, query, cookie string) {
 	if code := websocket.CloseStatus(err); code != 4410 {
 		a.t.Errorf("%s: read %v, want close 4410", name, err)
 	}
+	// The same reason for every unreachable run, naming this server process, so a client
+	// whose run started on another one knows a deploy ended it (D30, D53).
+	var ce websocket.CloseError
+	if want := protocol.CloseReasonGonePrefix + a.reg.Instance(); errors.As(err, &ce) && ce.Reason != want {
+		a.t.Errorf("%s: reason %q, want %q", name, ce.Reason, want)
+	}
 }
 
 // newTestServerFor is a second server on the same registry with another session secret.
