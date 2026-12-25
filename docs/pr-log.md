@@ -26,7 +26,7 @@ the PR, and "not recorded" replaces any number the PR doesn't give. These entrie
 - **Spec:** docs/specs/0005-run-phase.md (D52, D53)
 - **Agents used:** main session only, tests written first and failing before each fix. `code-review` at high effort, twice. Round 1 found that D52's 1001 never reaches players on a real deploy: kamal-proxy's `Target.Drain` cancels upgraded connections at once, with no close frame. The main session confirmed this in kamal-proxy's source before acting, then fixed it (D53). Round 2 found one nit (the instance id is public), accepted and recorded in D53.
 - **Agent-written vs rewritten:** not recorded
-- **Owner interventions:** chose a client fix over amending ADR 0002; chose the instance-id design over amending ADR 0002 or deferring the fix.
+- **Owner interventions:** chose a client fix over dropping ADR 0002's "Server updated" promise; after the proxy gap, chose the instance-id design (which amends ADR 0002, Amendment 2) over dropping the promise or deferring the fix.
 - **Rejected attempts:** handling only the 1001 "server updated" close (D52, c4fc5c2) did not work through kamal-proxy; the path stays for setups without the proxy.
 - **Time:** not recorded
 - **Session cost:** not recorded
