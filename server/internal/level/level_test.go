@@ -210,15 +210,15 @@ func TestLoadReturnsTheBalancePipelinesSortedByName(t *testing.T) { // items 8, 
 	if want := []string{"alpha", "minimum", "reasonable"}; !slices.Equal(names, want) {
 		t.Fatalf("pipeline names = %v, want %v (sorted by name; other names are allowed)", names, want)
 	}
-	min, ok := f.Pipeline("minimum")
+	minimum, ok := f.Pipeline("minimum")
 	if !ok {
 		t.Fatal("File.Pipeline(minimum) = not found")
 	}
-	if want := []sim.BlockKind{sim.Build, sim.Prod}; !reflect.DeepEqual(min.Blocks, want) {
-		t.Errorf("minimum blocks = %v, want %v (in the order of the file)", min.Blocks, want)
+	if want := []sim.BlockKind{sim.Build, sim.Prod}; !reflect.DeepEqual(minimum.Blocks, want) {
+		t.Errorf("minimum blocks = %v, want %v (in the order of the file)", minimum.Blocks, want)
 	}
-	if want := []sim.Edge{{From: sim.Start, To: "build"}, {From: "build", To: "prod"}}; !reflect.DeepEqual(min.Edges, want) {
-		t.Errorf("minimum edges = %v, want %v", min.Edges, want)
+	if want := []sim.Edge{{From: sim.Start, To: "build"}, {From: "build", To: "prod"}}; !reflect.DeepEqual(minimum.Edges, want) {
+		t.Errorf("minimum edges = %v, want %v", minimum.Edges, want)
 	}
 	reasonable, _ := f.Pipeline("reasonable")
 	if want := []sim.BlockKind{sim.Lint, sim.Build, sim.Prod}; !reflect.DeepEqual(reasonable.Blocks, want) {

@@ -121,6 +121,11 @@ func TestMeasureAggregatesAHandCheckableLevel(t *testing.T) { // items 13, 14
 				t.Errorf("reasonable/%s: metrics with no deploys must count 0 seeds: %+v %+v %+v", r.Policy.Name, r.LeadTime, r.ChangeFailure, r.TimeToRestore)
 			}
 		case "minimum": // build and prod only: every commit deploys with its bug
+			if r.Policy.Name != "idle" {
+				// Attentive reverts these deploys, and a reverted deploy doesn't count
+				// (spec 0003 D12), so the deploy counts below hold for Idle only.
+				break
+			}
 			if r.Score.Median >= 0 || r.Deploys <= 0 || r.BugsInProd[sim.Logic] <= 0 {
 				t.Errorf("minimum/%s: score %+v deploys %d logic bugs %d", r.Policy.Name, r.Score, r.Deploys, r.BugsInProd[sim.Logic])
 			}

@@ -3,6 +3,7 @@
 
 /server/internal/sim/        @vschetko
 /server/internal/simrules/   @vschetko
+/server/internal/bot/        @vschetko
 /api/openapi.yaml            @vschetko
 /server/internal/protocol/   @vschetko
 **/migrations/               @vschetko

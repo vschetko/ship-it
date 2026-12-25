@@ -5,9 +5,11 @@ changes, change it here first.
 
 | Term | Meaning |
 |---|---|
+| **Balance pipelines** | The named pipelines in a level's tuning file that `cmd/balance` compares: `minimum` (required blocks only) and `reasonable` are required. Hidden with the rest of the tuning. |
 | **Block** | One pipeline stage the player places: Lint, Unit tests, Integration tests, Build, Security scan, Canary deploy, Prod deploy. Has a duration, a runner cost and catch rates. |
 | **Pipeline** | The player's graph of blocks from the start (a commit) to Prod deploy. A block with several inputs waits for all of them. |
 | **Commit** | One simulated change entering the pipeline. It may carry one **bug**. |
+| **Bot policy** | How the `bot` package plays the run phase: Idle (never acts) or Attentive (retries every failure and rolls back every incident after a fixed reaction delay). |
 | **Bug mix** | A level's chance, per bug type in thousandths, that a commit carries that bug. The rest of 1000 is clean commits. |
 | **Deploy** | A commit whose Prod deploy job completed. A **rollback** reverts the latest deploy not yet reverted; a reverted deploy no longer counts in the score, but its bug still counts as having reached prod. |
 | **Bug type** | style, logic, integration, vulnerability, production-only. Each block catches certain types at certain rates. |
@@ -21,6 +23,7 @@ changes, change it here first.
 | **Game minute** | What the UI shows: 1 real second = 1 game minute. A run is shown as 09:00–10:00. |
 | **Seed** | The number all of a game's **keyed streams** derive from. A fixed seed per level per season. |
 | **Keyed stream** | A random source derived from the seed and a key: one for commits, one per job attempt (commit, block, attempt). An outcome depends only on its key, so every player with the same seed gets the same commits and rolls (ADR 0001 amendment). |
+| **Check seeds** | The held-out seeds (from 100001) the balance acceptance check runs on. Tuning never uses them, so a level can't pass the check by being tuned against it. |
 | **Command** | A player action sent to the server (retry, rollback), applied at the next tick and recorded with it. |
 | **Command log** | The (tick, command) list of one run. Seed + command log reproduce the run. |
 | **Event** | Something the simulation emits (job started, bug caught, incident…). Sent to the client in the **envelope**. |

@@ -1,4 +1,4 @@
-{"engine_version":1,"level":"sample-parallel","seed":20261223}
+{"engine_version":1,"level":"sample-parallel","level_sha256":"57eca04c3a8e1dbb423a7a83a796fe7820b1d15181e9a35af8278fe28ea07fdd","seed":20261223}
 {"seq":1,"tick":0,"kind":"commit_arrived","commit":1}
 {"seq":2,"tick":0,"kind":"job_queued","commit":1,"block":"lint","attempt":1}
 {"seq":3,"tick":0,"kind":"job_started","commit":1,"block":"lint","attempt":1}

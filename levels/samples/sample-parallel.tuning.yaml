@@ -18,3 +18,21 @@ deploy_points: 12
 bug_penalty: {style: 2, logic: 10, integration: 14, vulnerability: 40, production-only: 18}
 downtime_penalty_per_minute: 3
 star_thresholds: [40, 80, 110]
+# The pipelines cmd/balance compares (spec 0004 item 10). minimum uses only the required
+# blocks; reasonable must beat it on the check seeds.
+balance_pipelines:
+  minimum:
+    blocks: [security, build, prod]
+    edges: [[start, security], [security, build], [build, prod]]
+  reasonable:
+    blocks: [lint, unit, integration, security, build, canary, prod]
+    edges:
+      - [start, lint]
+      - [lint, unit]
+      - [lint, integration]
+      - [lint, security]
+      - [unit, build]
+      - [integration, build]
+      - [security, build]
+      - [build, canary]
+      - [canary, prod]

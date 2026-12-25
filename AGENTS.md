@@ -58,9 +58,10 @@ So "agent-written vs rewritten" is countable from `git log` for the retrospectiv
 |---|---|
 | **Every CI check, in CI's order** | `bin/check` (`--fast`: no web build, no race detector) |
 | Go tests | `cd server && go test -race ./...` |
-| Golden files (after an `EngineVersion` bump) | `cd server && go test ./internal/sim -run Golden -update` |
+| Golden files (after an `EngineVersion` bump or a level retune) | `cd server && go test ./internal/sim -run Golden -update` |
 | Go lint | `cd server && golangci-lint run` |
 | Determinism test | `cd server && go test -count=1 ./internal/sim/ -run Determinism` |
+| Balance report / acceptance check | `cd server && go run ./cmd/balance [-check] ../levels/samples/sample-linear.yaml ../levels/samples/sample-parallel.yaml` (flags: `-h`) |
 | Regenerate protocol types | `cd server && tygo generate` |
 | Web checks | `cd web && npm run lint && npm run typecheck && npm test && npm run build` |
 | Everything locally | `docker compose up --build` → http://localhost:8080 |
@@ -85,6 +86,8 @@ statements, floats, channels or `select`) and the determinism test enforce these
 
 Changes to:
 - `server/internal/sim` and `server/internal/simrules` (the AST test that polices it)
+- `server/internal/bot`: its commands feed replays and balance results (spec 0004)
+- level numbers: a retune shows a before/after balance table in the PR (spec 0004 item 11)
 - `api/openapi.yaml` and `server/internal/protocol`
 - migrations
 - `.github/`, `config/deploy.yml`, `Dockerfile`

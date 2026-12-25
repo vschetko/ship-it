@@ -11,7 +11,8 @@ linters:
     - revive
     - unconvert
   settings:
-    # Determinism rules for the simulation core (ADR 0001). Imports are checked here;
+    # Determinism rules for the simulation core and the bot (ADR 0001, spec 0004 item 7).
+    # Imports are checked here;
     # `go` statements, floats, channels and `select` are checked by the AST test in
     # internal/simrules (spec 0002 item 17), because no linter reports them.
     depguard:
@@ -19,6 +20,7 @@ linters:
         sim-core:
           files:
             - "**/internal/sim/**"
+            - "**/internal/bot/**"
             # Tests may do I/O (golden files); the rules are for the core.
             - "!$test"
           deny:
@@ -38,6 +40,13 @@ linters:
               desc: "the sim core returns events instead of logging (ADR 0001)"
             - pkg: "math$"
               desc: "integer maths only; math is float-oriented (ADR 0001)"
+        bot:
+          files:
+            - "**/internal/bot/**"
+            - "!$test"
+          deny:
+            - pkg: "math/rand"
+              desc: "the bot uses no randomness: a policy is a function of the events (spec 0004 T2)"
     forbidigo:
       forbid:
         # Package-level functions of math/rand/v2 use a global, unseeded source.

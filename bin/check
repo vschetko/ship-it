@@ -77,6 +77,7 @@ step "golangci-lint" bash -c 'cd server && golangci-lint run'
 step "go test${race:+ -race}" bash -c "cd server && go test ${race[*]:-} ./..."
 step "determinism test, 500 seeds" bash -c 'cd server && go test -count=1 -run Determinism ./internal/sim/'
 step "determinism test, GOMAXPROCS=1" bash -c 'cd server && GOMAXPROCS=1 go test -count=1 -run Determinism ./internal/sim/'
+step "balance check" bash -c 'cd server && go run ./cmd/balance -check ../levels/samples/sample-linear.yaml ../levels/samples/sample-parallel.yaml'
 step "tygo drift check" tygo_drift
 # web job
 step "web lint" bash -c 'cd web && npm run lint'
@@ -88,5 +89,6 @@ step "hook tests" python3 .claude/hooks/test_guard_edits.py
 step "harness script tests" python3 -m unittest discover -s scripts -p 'test_*.py'
 step "agent settings check" python3 scripts/check_agent_frontmatter.py
 step "settings guards check" python3 scripts/check_settings_guards.py
+step "golden bump check" python3 scripts/check_golden_bump.py origin/main
 
 echo "bin/check: all checks passed$( (( fast )) && echo ' (--fast: no web build, no race detector)')"
