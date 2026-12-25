@@ -1,5 +1,6 @@
 # Claude review (https://github.com/vschetko/review-config). Add the `claude-review` label to a PR to review it.
-# TRIAL: dry_run is fixed to true, so nothing is posted on the PR; the review goes to the run's job summary.
+# Posts one advisory review with inline comments; it never blocks a merge. Set dry_run to true to post nothing
+# and send the review to the run's job summary instead.
 name: Claude review
 on:
   pull_request:
@@ -24,7 +25,7 @@ jobs:
       checks: read
     uses: vschetko/review-config/.github/workflows/review.yml@511d6dea194a307a7a5158cea2b67a80d77f623b # v0.1.1
     with:
-      auth_mode: subscription            # trial: the owner's Claude subscription only
-      dry_run: true                    # trial: post nothing until the owner switches it off
+      auth_mode: subscription            # the owner's Claude subscription only
+      dry_run: false
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
