@@ -317,6 +317,9 @@ button:disabled {
   display: grid;
   gap: 0.5rem;
 }
+.problems[aria-busy='true'] ul {
+  opacity: 0.5;
+}
 .problem {
   width: 100%;
   text-align: left;

@@ -71,9 +71,21 @@ export function withBlock(graph: Graph, kind: BlockKind, centre?: XYPosition): G
   return { ...graph, nodes: [...graph.nodes, newNode(kind, position)] };
 }
 
-/** The run view's layers, left to right, between Commit and Prod deploy (item 21). */
+/**
+ * The run view's layers, left to right, between Commit and Prod deploy (item 21). Blocks
+ * without connections go in a row underneath: among the others they would look connected (D33).
+ */
 export function tidied(graph: Graph): Graph {
-  const middle = layers(toPipeline(graph))
+  const { blocks, edges } = toPipeline(graph);
+  const leads = (id: string) => edges.some(([from]) => from === id);
+  const follows = (id: string) => edges.some(([, to]) => to === id);
+  const loose = blocks.filter((id) => id !== 'prod' && !leads(id) && !follows(id));
+  // A chain that Commit doesn't lead to yet is laid out as if it did.
+  const roots = blocks.filter((id) => leads(id) && !follows(id)).map((id) => [START, id]);
+  const middle = layers({
+    blocks: blocks.filter((id) => !loose.includes(id)),
+    edges: [...edges, ...roots],
+  })
     .map((layer) => layer.filter((id) => id !== 'prod'))
     .filter((layer) => layer.length > 0);
   const columns = [[START], ...middle, ['prod']];
@@ -83,6 +95,7 @@ export function tidied(graph: Graph): Graph {
     const top = ((rows - column.length) * ROW) / 2;
     column.forEach((id, y) => spots.set(id, { x: x * COLUMN, y: top + y * ROW }));
   });
+  loose.forEach((id, i) => spots.set(id, { x: (1 + i) * COLUMN, y: rows * ROW }));
   return {
     ...graph,
     nodes: graph.nodes.map((n) => ({ ...n, position: spots.get(n.id) ?? n.position })),

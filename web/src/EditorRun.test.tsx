@@ -98,6 +98,8 @@ describe('starting a run (item 27)', () => {
     expect(within(node('Unit tests')).getByRole('img', { name: 'Problem' })).toBeInTheDocument();
     expect(canvas()).toBeInTheDocument();
     expect(FakeWebSocket.instances).toHaveLength(0);
+    // Until the next change (D34).
+    expect(runButton()).toBeDisabled();
   });
 
   it.each([
@@ -152,6 +154,26 @@ describe('after a run (items 28, 29)', () => {
       expect(screen.getByText(/09:00/)).toBeInTheDocument();
     },
   );
+
+  it('shows why Run again failed, in the run view (D34)', async () => {
+    const server = await startedAndOver(1000, '');
+    server.start = () => problemResponse(429);
+    await click(button('Run again'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/\S/);
+    expect(button('Run again')).toBeEnabled();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('goes back to the editor when Run again is refused for the pipeline (D34)', async () => {
+    const server = await startedAndOver(1000, '');
+    server.start = () =>
+      problemResponse(422, [
+        { code: 'missing_block', message: 'Security scan', blocks: [], edges: [] },
+      ]);
+    await click(button('Run again'));
+    expect(canvas()).toBeInTheDocument();
+    expect(connections()).toHaveLength(4);
+  });
 
   it.each(endings)(
     'returns to the same pipeline on Edit pipeline after the run %s',

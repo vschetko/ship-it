@@ -106,21 +106,22 @@ files the owner reviews or settings only the owner changes.
 20. **Deleting** (D7): Delete or Backspace removes the selected blocks and connections. A
     block takes its connections with it.
 21. **Moving and Tidy up** (D8): blocks move freely. **Tidy up** arranges them in the run
-    view's layers, left to right. Positions are never sent to the server.
+    view's layers, left to right, with blocks that have no connections in a row underneath
+    (D33). Positions are never sent to the server.
 
 ### D. Validation in the editor
 
 22. **When** (D17): opening a level validates at once; each change to blocks or connections
     validates 300 ms after the last one. Moving a block or tidying up doesn't validate.
 23. **Stale replies**: a change cancels the request in flight, and only a reply for the
-    pipeline on screen is ever shown.
+    pipeline on screen ever counts. Until it arrives the last problems stay, dimmed (D32).
 24. **Run** (D17) is enabled only when the server has found exactly the pipeline on screen
     valid. From a change until its reply the editor shows "Checking…".
 25. **Problems list** (D16): `missing_block` errors appear as neutral to-dos ("Still needed:
     …"). All others are red, and what they point at is outlined on the canvas with an icon as
     well as a colour. Selecting a problem highlights what it points at. Changes are announced
     to screen readers.
-26. **No answer** (D18): if validation fails (network, 5xx), Run stays disabled and the editor
+26. **No answer** (D18): if validation fails in any way (D34), Run stays disabled and the editor
     shows "Can't check your pipeline" with **Try again**. The next change also retries.
 
 ### E. Running and coming back
@@ -177,7 +178,8 @@ test.
 
 D1–D25 are the grilling session's Q1–Q25, all accepted as recommended. D26 and D27 came up
 while drafting and are approved with this spec. D28–D31 answer questions `test-writer` raised
-while writing the red tests.
+while writing the red tests; D32–D34 answer the ones about the editor, settled after the first
+implementation.
 
 | # | Decision |
 |---|---|
@@ -212,6 +214,9 @@ while writing the red tests.
 | D29 | A block that start can't reach is reported even when a cycle leads into it; the cycle's own blocks get only `cycle` |
 | D30 | Inside one error: block order, then request order. The 422 keeps `field: "pipeline"` with a general `detail`. A malformed body is 400 even when the level is unknown |
 | D31 | Three existing tests (two in `level_test.go`, one in `api_test.go`) expect wording from before the validator; the implementation updates the wording only, and the PR lists the changes |
+| D32 | While a check is under way the last problems stay, dimmed, instead of blinking away; Run stays disabled. Relaxes item 23 |
+| D33 | Tidy up puts blocks without connections in a row underneath |
+| D34 | An undone change still waits for a fresh reply. After a 422 from starting, Run is disabled until the next change. A failed Run again shows its message in the run view, or returns to the editor when the pipeline was refused. Any failed check shows "Can't check your pipeline". Editing is allowed while a run starts: the run uses the pipeline as it was when Run was clicked, and the edits are kept |
 
 ## Trade-offs
 

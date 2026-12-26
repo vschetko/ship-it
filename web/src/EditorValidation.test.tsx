@@ -173,6 +173,18 @@ describe('Run and stale replies (items 23, 24)', () => {
     expect(runButton()).toBeEnabled();
   });
 
+  it('waits for a fresh reply when a change is undone (D34)', async () => {
+    const server = await open();
+    await buildApproved();
+    const before = server.validations.length;
+    await remove(connection('Build', 'Prod deploy'));
+    await connect('Build', 'Prod deploy');
+    expect(runButton()).toBeDisabled();
+    await advance(300);
+    expect(server.validations).toHaveLength(before + 1);
+    expect(runButton()).toBeEnabled();
+  });
+
   it('cancels the request in flight on a change, and shows no failure for it', async () => {
     const server = await open();
     server.validate = () => deferred().promise;
@@ -326,6 +338,29 @@ describe('the Problems list (item 25)', () => {
     expect(runButton()).toBeEnabled();
   });
 
+  it('keeps the last problems, dimmed, while a newer check is under way (D32)', async () => {
+    const server = await open();
+    server.validate = () => refused(lintCutOff);
+    await place('Lint');
+    await advance(300);
+    expect(problems()).toHaveAttribute('aria-busy', 'false');
+
+    const reply = deferred();
+    server.validate = () => reply.promise;
+    await place('Build');
+    await advance(300);
+    expect(problems()).toHaveAttribute('aria-busy', 'true');
+    expect(button(/Lint can't reach/)).toBeInTheDocument();
+    expect(problemIcon(node('Lint'))).toBeInTheDocument();
+    expect(checking()).toBeInTheDocument();
+    expect(runButton()).toBeDisabled();
+
+    reply.resolve(approved());
+    await advance(0);
+    expect(problems()).toHaveAttribute('aria-busy', 'false');
+    expect(queryButton(/Lint can't reach/)).not.toBeInTheDocument();
+  });
+
   it('announces changes to screen readers', async () => {
     const server = await open();
     const status = within(problems()).getByRole('status');
@@ -344,6 +379,14 @@ describe('the Problems list (item 25)', () => {
 });
 
 describe('no answer from validation (item 26)', () => {
+  it.each([400, 404, 429])('says it cannot check on %i too (D34)', async (status) => {
+    const server = await loadApp();
+    server.validate = () => problemResponse(status);
+    await openLevel();
+    expect(cantCheck()).toBeInTheDocument();
+    expect(runButton()).toBeDisabled();
+  });
+
   const failures: [string, () => Promise<Response>][] = [
     ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['the server answers 500', () => Promise.resolve(problemResponse(500))],

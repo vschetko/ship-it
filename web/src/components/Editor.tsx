@@ -73,7 +73,10 @@ function OpenEditor({
 
   const pipeline = toPipeline(draft);
   const { verdict, settled, tryAgain, refuse } = useValidation(level.id, draft.revision, pipeline);
-  const errors = verdict.kind === 'answered' ? verdict.errors : noErrors;
+  // While a check is under way the last problems stay, dimmed (D32); they never enable Run.
+  const shown = verdict.kind === 'checking' ? settled : verdict;
+  const errors = shown?.kind === 'answered' ? shown.errors : noErrors;
+  const runnable = verdict.kind === 'answered' && verdict.errors.length === 0;
   const lit = selected && errors.includes(selected) ? selected : null;
   const { nodes, edges } = useMemo(() => marked(draft, errors, lit), [draft, errors, lit]);
 
@@ -112,11 +115,7 @@ function OpenEditor({
           <button type="button" className="secondary" onClick={tidyUp}>
             Tidy up
           </button>
-          <button
-            type="button"
-            onClick={() => void run()}
-            disabled={starting || verdict.kind !== 'answered' || errors.length > 0}
-          >
+          <button type="button" onClick={() => void run()} disabled={starting || !runnable}>
             Run
           </button>
         </div>

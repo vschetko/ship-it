@@ -4,7 +4,7 @@ import type { Verdict } from '../editor/useValidation';
 
 interface Props {
   verdict: Verdict;
-  /** The latest reply, for screen readers: it stays put while a newer check is under way. */
+  /** The latest reply: shown dimmed while a newer check is under way (D32). */
   settled?: Verdict;
   selected: PipelineError | null;
   onSelect: (error: PipelineError | null) => void;
@@ -23,9 +23,10 @@ function announcement(verdict?: Verdict): string {
 }
 
 export function Problems({ verdict, settled, selected, onSelect, onTryAgain }: Props) {
-  const errors = verdict.kind === 'answered' ? verdict.errors : [];
+  const shown = verdict.kind === 'checking' ? settled : verdict;
+  const errors = shown?.kind === 'answered' ? shown.errors : [];
   return (
-    <section className="problems" aria-label="Problems">
+    <section className="problems" aria-label="Problems" aria-busy={verdict.kind === 'checking'}>
       <h2>Problems</h2>
       <p role="status" className="visually-hidden">
         {announcement(settled)}

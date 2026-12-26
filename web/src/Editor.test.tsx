@@ -333,6 +333,19 @@ describe('moving and Tidy up (item 21)', () => {
     expect(new Set(rows).size).toBe(3);
     expect(connections()).toEqual(drawn);
   });
+
+  it('puts blocks without connections in a row underneath (D33)', async () => {
+    await open('sample-parallel');
+    await place('Lint', 'Canary', 'Build', 'Security scan');
+    await chain('Lint', 'Build');
+    await click(button('Tidy up'));
+    const y = (name: string) => position(name).y;
+    expect(y('Canary')).toBe(y('Security scan'));
+    expect(position('Canary').x).not.toBe(position('Security scan').x);
+    for (const name of ['Commit', 'Lint', 'Build', 'Prod deploy']) {
+      expect(y('Canary')).toBeGreaterThanOrEqual(y(name) + 40);
+    }
+  });
 });
 
 describe("keeping each level's pipeline (item 29)", () => {

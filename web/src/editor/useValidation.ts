@@ -41,7 +41,7 @@ export function useValidation(level: string, revision: number, pipeline: Pipelin
   const verdict: Verdict = last?.check === check ? last.verdict : { kind: 'checking' };
   return {
     verdict,
-    /** The latest reply, even while a newer check is under way: for announcements only. */
+    /** The latest reply, even while a newer check is under way (D32). */
     settled: last?.verdict,
     tryAgain: () => setRetry((r) => ({ count: r.count + 1, revision })),
     /** Takes the errors a refused start gave as the reply for the pipeline on screen. */
