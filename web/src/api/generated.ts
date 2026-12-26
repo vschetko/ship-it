@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/levels/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a pipeline against a level's rules
+         * @description Answers 200 whether or not the pipeline is valid: a half-built pipeline is a normal answer, not a failed request. Creates nothing. POST /api/runs applies the same rules.
+         */
+        post: operations["validatePipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs": {
         parameters: {
             query?: never;
@@ -49,7 +69,7 @@ export interface paths {
         put?: never;
         /**
          * Start a run of a level with a pipeline
-         * @description Creates the run in a waiting state; its clock starts when the owner first attaches at /ws?run={id}. Sets the guest cookie if the request has none. Starting a run abandons the session's previous live run.
+         * @description Creates the run in a waiting state; its clock starts when the owner first attaches at /ws?run={id}. Sets the guest cookie if the request has none. Starting a run abandons the session's previous live run. A pipeline that breaks the level's rules gets 422 with the same errors the validate endpoint gives.
          */
         post: operations["startRun"];
         delete?: never;
@@ -88,6 +108,24 @@ export interface components {
             /** @description Pairs [from, to]; "start" is the commit's node */
             edges: string[][];
         };
+        Validation: {
+            /** @description True exactly when errors is empty */
+            valid: boolean;
+            /** @description Every problem found, in a fixed order, without knock-on errors */
+            errors: components["schemas"]["PipelineError"][];
+        };
+        /** @enum {string} */
+        PipelineErrorCode: "missing_block" | "not_connected" | "cycle" | "canary_not_last" | "too_many_runners" | "not_available" | "bad_connection" | "duplicate_block";
+        /** @description One broken rule and what it points at */
+        PipelineError: {
+            code: components["schemas"]["PipelineErrorCode"];
+            /** @description Plain words for the player, shown as is */
+            message: string;
+            /** @description The placed blocks at fault; empty for missing_block */
+            blocks: components["schemas"]["BlockKind"][];
+            /** @description The connections at fault, as pairs [from, to] from the request */
+            edges: string[][];
+        };
         StartRun: {
             level: components["schemas"]["LevelID"];
             pipeline: components["schemas"]["Pipeline"];
@@ -110,6 +148,8 @@ export interface components {
             detail?: string;
             /** @description The request field at fault, when there is one (e.g. "pipeline.blocks[2]") */
             field?: string;
+            /** @description The broken pipeline rules, only on a 422 from POST /api/runs */
+            errors?: components["schemas"]["PipelineError"][];
         };
     };
     responses: {
@@ -173,6 +213,36 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+        };
+    };
+    validatePipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LevelID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Pipeline"];
+            };
+        };
+        responses: {
+            /** @description The verdict */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Validation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
         };
     };
     startRun: {

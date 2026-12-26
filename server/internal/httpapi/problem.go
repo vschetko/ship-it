@@ -17,9 +17,24 @@ func writeProblem(w http.ResponseWriter, status int, detail, field string) {
 	if field != "" {
 		p.Field = &field
 	}
+	sendProblem(w, p)
+}
+
+// writeInvalidPipeline refuses a run whose pipeline breaks the level's rules, with the same
+// errors the validate endpoint gives (spec 0006 item 10).
+func writeInvalidPipeline(w http.ResponseWriter, errs []oapi.PipelineError) {
+	status := http.StatusUnprocessableEntity
+	detail, field := "the pipeline breaks the level's rules", "pipeline"
+	sendProblem(w, oapi.Problem{
+		Type: "about:blank", Title: http.StatusText(status), Status: status,
+		Detail: &detail, Field: &field, Errors: &errs,
+	})
+}
+
+func sendProblem(w http.ResponseWriter, p oapi.Problem) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
+	w.WriteHeader(p.Status)
 	_ = json.NewEncoder(w).Encode(p)
 }
 

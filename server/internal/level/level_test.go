@@ -254,8 +254,8 @@ func TestLoadBalancePipelinesErrorsNameTheFileAndThePipeline(t *testing.T) { // 
 		{"bp_minimum_not_required", []string{"level.tuning.yaml", "balance_pipelines.minimum", "lint"}},
 		{"bp_unknown_field", []string{"level.tuning.yaml", "colour"}},
 		// review fix: every balance pipeline must contain all the required blocks
-		{"bp_minimum_lacks_required", []string{"level.tuning.yaml", "balance_pipelines.minimum", "build"}},
-		{"bp_reasonable_lacks_required", []string{"level.tuning.yaml", "balance_pipelines.reasonable", "build"}},
+		{"bp_minimum_lacks_required", []string{"level.tuning.yaml", "balance_pipelines.minimum", "Build"}},
+		{"bp_reasonable_lacks_required", []string{"level.tuning.yaml", "balance_pipelines.reasonable", "Build"}},
 	}
 	for _, c := range cases {
 		t.Run(c.dir, func(t *testing.T) {
@@ -287,7 +287,8 @@ func TestLoadRefusesAPipelineSimNewRefusesAndSaysWhy(t *testing.T) { // item 9: 
 	if err == nil {
 		t.Fatal("Load accepted a pipeline that sim.New refuses")
 	}
-	for _, w := range []string{"level.tuning.yaml", "balance_pipelines.minimum", cause.Error()} {
+	// The validator refuses it first, in the player's words (spec 0006 item 11, D31).
+	for _, w := range []string{"level.tuning.yaml", "balance_pipelines.minimum", "not_connected", "Build"} {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("error %q does not contain %q", err, w)
 		}

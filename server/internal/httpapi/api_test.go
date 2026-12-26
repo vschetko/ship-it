@@ -339,8 +339,9 @@ func TestStartRunRefusesAPipelineTheEngineRefuses(t *testing.T) { // items 8, 10
 		t.Fatal("the engine accepted a pipeline without prod")
 	}
 	p := wantProblem(t, a.post(`{"level":"sample-linear","pipeline":{"blocks":["build"],"edges":[["start","build"]]}}`, "", nil), 422)
-	if !strings.Contains(p.Detail, cause.Error()) {
-		t.Errorf("detail = %q, want the cause %q", p.Detail, cause)
+	// The validator refuses it first; its errors carry the cause (spec 0006 item 10, D30, D31).
+	if p.Detail == "" || p.Field != "pipeline" {
+		t.Errorf("detail = %q, field = %q; want a detail and field pipeline", p.Detail, p.Field)
 	}
 }
 
