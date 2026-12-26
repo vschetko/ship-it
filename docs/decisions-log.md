@@ -88,7 +88,7 @@ match the session. Where a later decision changed an earlier one, the row says s
 
 - Rate limits read `CF-Connecting-IP`. IPs are never stored.
 - One `bot` package drives both `cmd/balance` and the landing replay.
-- Graph meaning: a block waits for all its inputs; a bug is caught if any branch catches it; "before" means on every path.
+- Graph meaning: a block waits for all its inputs; a bug is caught if any branch catches it; ~~"before" means on every path~~ (changed by spec 0006 D1: on some path).
 - Bug-in-prod model, rollback, flaky jobs, and canary that catches but doesn't also limit damage (see ship-it-game.md).
 - Balance acceptance: a bare minimum pipeline must score below a reasonable one.
 - Public vs hidden level fields; sample levels when there's no key; CI checks the real levels.

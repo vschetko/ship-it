@@ -1,6 +1,7 @@
 // The run view (spec 0005 item 37): block cards in graph layers, the clock, the score,
 // incidents and the player's two actions.
 import type { Level } from '../api/client';
+import { nodeName } from '../blocks';
 import { formatClock, type BlockJobs, type FeedEvent } from '../game/reducer';
 import { useRunStore } from '../game/store';
 import { layers } from './layers';
@@ -10,19 +11,17 @@ interface Props {
   level?: Level;
   /** Leaves the run view (after the end, or when the run is gone). */
   onLeave?: () => void;
+  /** Goes back to the editor with this pipeline (spec 0006 item 28). */
+  onEdit?: () => void;
+  /** Starts another run of the same pipeline. */
+  onRunAgain?: () => void;
+  /** Another run is being started. */
+  starting?: boolean;
+  /** Why it couldn't be started. */
+  startError?: string | null;
 }
 
-const blockNames: Record<string, string> = {
-  lint: 'Lint',
-  unit: 'Unit tests',
-  integration: 'Integration tests',
-  build: 'Build',
-  security: 'Security scan',
-  canary: 'Canary',
-  prod: 'Prod deploy',
-};
-
-export function RunView({ level, onLeave }: Props) {
+export function RunView({ level, onLeave, onEdit, onRunAgain, starting, startError }: Props) {
   const run = useRunStore((s) => s.run);
   const status = useRunStore((s) => s.status);
   const retry = useRunStore((s) => s.retry);
@@ -33,6 +32,26 @@ export function RunView({ level, onLeave }: Props) {
   const inUse = Object.entries(run.blocks).reduce(
     (n, [kind, jobs]) => n + jobs.running.length * cost(kind),
     0,
+  );
+
+  const whatNext = (
+    <>
+      {onEdit && (
+        <button type="button" onClick={onEdit} disabled={starting}>
+          Edit pipeline
+        </button>
+      )}
+      {onRunAgain && (
+        <button type="button" className="secondary" onClick={onRunAgain} disabled={starting}>
+          Run again
+        </button>
+      )}
+      {onLeave && (
+        <button type="button" className="secondary" onClick={onLeave} disabled={starting}>
+          Back to levels
+        </button>
+      )}
+    </>
   );
 
   return (
@@ -59,32 +78,25 @@ export function RunView({ level, onLeave }: Props) {
             Run over. Score: {run.result?.score ?? run.score}
             {run.result && ` · ${run.result.stars} of 3 stars · ${run.result.deploys} deploys`}
           </p>
-          {onLeave && (
-            <button type="button" onClick={onLeave}>
-              Back to levels
-            </button>
-          )}
+          {whatNext}
         </div>
       )}
       {status === 'updated' && (
         <div className="banner banner-bad" role="status">
           <p>Server updated — this run won't count.</p>
-          {onLeave && (
-            <button type="button" onClick={onLeave}>
-              Back to levels
-            </button>
-          )}
+          {whatNext}
         </div>
       )}
       {status === 'gone' && (
         <div className="banner banner-bad" role="status">
           <p>This run is gone.</p>
-          {onLeave && (
-            <button type="button" onClick={onLeave}>
-              Back to levels
-            </button>
-          )}
+          {whatNext}
         </div>
+      )}
+      {startError && (
+        <p className="error" role="alert">
+          {startError}
+        </p>
       )}
       {run.activeIncidents.length > 0 && (
         <div className="banner banner-bad" role="alert">
@@ -133,7 +145,7 @@ function BlockCard({
 }) {
   return (
     <section className="block" aria-label={kind}>
-      <h3>{blockNames[kind] ?? kind}</h3>
+      <h3>{nodeName(kind)}</h3>
       <ul className="jobs">
         {jobs?.running.map((j) => (
           <li key={`r${j.commit}`} className="job job-running">
@@ -160,7 +172,7 @@ function BlockCard({
 
 function describe(e: FeedEvent): string {
   const commit = e.commit ? `#${e.commit}` : '';
-  const block = e.block ? (blockNames[e.block] ?? e.block) : '';
+  const block = e.block ? nodeName(e.block) : '';
   switch (e.kind) {
     case 'commit_arrived':
       return `Commit ${commit} arrived`;

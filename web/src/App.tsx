@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react';
-import { ApiError, listLevels, startRun, type Level } from './api/client';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ApiError,
+  listLevels,
+  startRun,
+  type Level,
+  type Pipeline,
+  type PipelineError,
+} from './api/client';
 import { fetchHealth, type Health } from './api/health';
+import { Editor } from './components/Editor';
 import { LevelList } from './components/LevelList';
 import { RunView } from './components/RunView';
-import { fixturePipelines } from './fixtures/pipelines';
 import { liveSource } from './game/liveSource';
 import { useRunStore } from './game/store';
 
@@ -12,13 +19,22 @@ type ServerState =
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-// Two screens, switched by the run store's state: no router yet (spec 0005 item 33, D22).
+/** What the player is working on: a level, and the pipeline of its latest run. */
+interface Playing {
+  level: Level;
+  ran?: Pipeline;
+}
+
+// Three screens: the level list, the editor and the run view. No router yet (spec 0005 D22,
+// spec 0006 D21).
 export function App() {
   const [server, setServer] = useState<ServerState>({ kind: 'loading' });
   const [levels, setLevels] = useState<Level[]>([]);
-  const [playing, setPlaying] = useState<Level | null>(null);
-  const [starting, setStarting] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<Playing | null>(null);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const status = useRunStore((s) => s.status);
   const attach = useRunStore((s) => s.attach);
   const detach = useRunStore((s) => s.detach);
@@ -41,37 +57,73 @@ export function App() {
     return () => ctrl.abort();
   }, []);
 
-  async function start(levelId: string) {
-    const pipeline = fixturePipelines[levelId];
-    if (!pipeline) {
-      setError(`No pipeline for ${levelId} yet`);
-      return;
-    }
-    setStarting(levelId);
-    setError(null);
+  /** Starts a run; returns the rules the server says the pipeline breaks, if any. */
+  async function start(level: Level, pipeline: Pipeline): Promise<PipelineError[]> {
+    // Checked at once: a double click can't start two runs before a re-render.
+    if (inFlight.current) return [];
+    inFlight.current = true;
+    setStarting(true);
+    setStartError(null);
     try {
-      const run = await startRun(levelId, pipeline);
-      setPlaying(levels.find((l) => l.id === levelId) ?? null);
+      const run = await startRun(level.id, pipeline);
+      setPlaying({ level, ran: pipeline });
       attach(liveSource({ runId: run.id }));
     } catch (err) {
-      setError(
+      if (err instanceof ApiError && err.errors?.length) return err.errors;
+      setStartError(
         err instanceof ApiError && err.status === 429
           ? 'Too many runs from your network. Finish one first.'
           : `Couldn't start the run (${message(err)})`,
       );
     } finally {
-      setStarting(null);
+      inFlight.current = false;
+      setStarting(false);
     }
+    return [];
+  }
+
+  /** Opens a level's editor (item 13). */
+  function open(levelId: string) {
+    const level = levels.find((l) => l.id === levelId);
+    if (level) setPlaying({ level });
+  }
+
+  /** Back to the editor, whose opening check shows what is wrong now, if anything. */
+  function edit() {
+    setStartError(null);
+    detach();
+  }
+
+  function leave() {
+    edit();
+    setPlaying(null);
+  }
+
+  async function runAgain({ level, ran }: Playing) {
+    if (ran && (await start(level, ran)).length > 0) edit();
   }
 
   if (status !== 'idle') {
     return (
       <RunView
-        level={playing ?? undefined}
-        onLeave={() => {
-          detach();
-          setPlaying(null);
-        }}
+        level={playing?.level}
+        onLeave={leave}
+        onEdit={edit}
+        onRunAgain={playing ? () => void runAgain(playing) : undefined}
+        starting={starting}
+        startError={startError}
+      />
+    );
+  }
+
+  if (playing) {
+    return (
+      <Editor
+        level={playing.level}
+        starting={starting}
+        startError={startError}
+        onRun={(pipeline) => start(playing.level, pipeline)}
+        onLeave={leave}
       />
     );
   }
@@ -91,7 +143,7 @@ export function App() {
           {error}
         </p>
       )}
-      <LevelList levels={levels} onStart={(id) => void start(id)} starting={starting} />
+      <LevelList levels={levels} onStart={open} />
       <a href="https://github.com/vschetko/ship-it">github.com/vschetko/ship-it</a>
     </main>
   );

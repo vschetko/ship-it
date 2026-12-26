@@ -1,4 +1,6 @@
 dist
+test-results
+playwright-report
 node_modules
 src/protocol/generated.ts
 src/api/generated.ts

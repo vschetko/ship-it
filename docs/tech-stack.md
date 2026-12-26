@@ -12,7 +12,7 @@ Tailwind planned).
 |---|---|---|
 | **React + TypeScript** | UI | The most common choice in job ads for the target roles |
 | **Vite** | Build and dev server | Fast and standard; no server rendering needed |
-| **React Flow** (`@xyflow/react`) | Pipeline editor | Saves weeks of graph UI work |
+| **React Flow** (`@xyflow/react`, from spec 0006) | Pipeline editor | Saves weeks of graph UI work |
 | **Zustand** | Live game state (from spec 0005) | Handles high-frequency updates without re-rendering everything. Reads events from a source interface (live WebSocket or recorded file) through one pure reducer |
 | **TanStack Query** (planned, not adopted yet) | REST calls (levels, validation, leaderboard) | Caching, loading and error states. Spec 0005 calls `openapi-fetch` directly; adopt it when a slice needs caching |
 | **Tailwind CSS** (planned, not adopted yet) | Styling, plus plain CSS transitions for animation | Fast to build with; no animation library needed. Spec 0005 uses plain CSS (D9) |
@@ -37,7 +37,7 @@ Tailwind planned).
 
 Internal packages: `internal/sim` (deterministic core), `internal/bot` (player policy for
 `cmd/balance` and the landing replay), `internal/game` (run registry, one goroutine per
-game), `internal/api` (generated from the OpenAPI contract), `internal/httpapi` (routes,
+game), `internal/pipeline` (the pipeline validator), `internal/api` (generated from the OpenAPI contract), `internal/httpapi` (routes,
 guest sessions, run socket), `internal/protocol` (WebSocket wire types), `internal/clock`
 (injectable clock), `internal/config`, `internal/level`, later `internal/store`. Tools:
 `cmd/server`, `cmd/balance`.
@@ -62,7 +62,7 @@ in one Go process.
 | **`go test -race`** | The concurrent server around the core |
 | **Integration tests** | Against the Postgres in `docker compose` |
 | **Vitest + React Testing Library** | Frontend units and components |
-| **Playwright** | End to end: tutorial → build → run → results |
+| **Playwright** (from spec 0006) | End to end, in Chromium against the real server: build → fix → run. The tutorial and results join later |
 | **Agent-settings check** | CI fails on unknown fields in `.claude/agents/*.md` (ADR 0003) |
 | **`golangci-lint`** (with `depguard` and `forbidigo` set up for `internal/sim`), **ESLint, Prettier** | Lint and format; the determinism rules in ADR 0001 |
 
@@ -94,7 +94,7 @@ while games are running unless forced (ADR 0002).
 
 ```
 /api          openapi.yaml               ← the REST contract
-/server       Go: cmd/server, cmd/balance, internal/{sim,simrules,bot,game,api,httpapi,protocol,...}
+/server       Go: cmd/server, cmd/balance, internal/{sim,simrules,bot,pipeline,game,api,httpapi,protocol,...}
 /web          React + TS
 /levels       public YAML, *.enc.yaml (SOPS), samples/
 Dockerfile    multi-stage: web build → Go build with web embedded → distroless

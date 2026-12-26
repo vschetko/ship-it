@@ -8,6 +8,9 @@ changes, change it here first.
 | **Balance pipelines** | The named pipelines in a level's tuning file that `cmd/balance` compares: `minimum` (required blocks only) and `reasonable` are required. Hidden with the rest of the tuning. |
 | **Block** | One pipeline stage the player places: Lint, Unit tests, Integration tests, Build, Security scan, Canary deploy, Prod deploy. Has a duration, a runner cost and catch rates. |
 | **Pipeline** | The player's graph of blocks from the start (a commit) to Prod deploy. A block with several inputs waits for all of them. |
+| **Validator** | The server's check of a pipeline against a level's rules (`internal/pipeline`). The editor, starting a run and the level loader all use it. |
+| **Problem** | One broken rule the validator reports: a code, a message for the player, and the blocks and connections at fault. On the wire it is a `PipelineError`; not to be confused with an RFC 9457 problem, the API's error format. |
+| **Palette** | The editor's list of the blocks a level offers. |
 | **Commit** | One simulated change entering the pipeline. It may carry one **bug**. |
 | **Bot policy** | How the `bot` package plays the run phase: Idle (never acts) or Attentive (retries every failure and rolls back every incident after a fixed reaction delay). |
 | **Bug mix** | A level's chance, per bug type in thousandths, that a commit carries that bug. The rest of 1000 is clean commits. |

@@ -46,6 +46,42 @@ func (e BlockKind) Valid() bool {
 	}
 }
 
+// Defines values for PipelineErrorCode.
+const (
+	BadConnection  PipelineErrorCode = "bad_connection"
+	CanaryNotLast  PipelineErrorCode = "canary_not_last"
+	Cycle          PipelineErrorCode = "cycle"
+	DuplicateBlock PipelineErrorCode = "duplicate_block"
+	MissingBlock   PipelineErrorCode = "missing_block"
+	NotAvailable   PipelineErrorCode = "not_available"
+	NotConnected   PipelineErrorCode = "not_connected"
+	TooManyRunners PipelineErrorCode = "too_many_runners"
+)
+
+// Valid indicates whether the value is a known member of the PipelineErrorCode enum.
+func (e PipelineErrorCode) Valid() bool {
+	switch e {
+	case BadConnection:
+		return true
+	case CanaryNotLast:
+		return true
+	case Cycle:
+		return true
+	case DuplicateBlock:
+		return true
+	case MissingBlock:
+		return true
+	case NotAvailable:
+		return true
+	case NotConnected:
+		return true
+	case TooManyRunners:
+		return true
+	default:
+		return false
+	}
+}
+
 // Block defines model for Block.
 type Block struct {
 	Kind    BlockKind `json:"kind"`
@@ -83,9 +119,28 @@ type Pipeline struct {
 	Edges [][]string `json:"edges"`
 }
 
+// PipelineError One broken rule and what it points at
+type PipelineError struct {
+	// Blocks The placed blocks at fault; empty for missing_block
+	Blocks []BlockKind       `json:"blocks"`
+	Code   PipelineErrorCode `json:"code"`
+
+	// Edges The connections at fault, as pairs [from, to] from the request
+	Edges [][]string `json:"edges"`
+
+	// Message Plain words for the player, shown as is
+	Message string `json:"message"`
+}
+
+// PipelineErrorCode defines model for PipelineErrorCode.
+type PipelineErrorCode string
+
 // Problem defines model for Problem.
 type Problem struct {
 	Detail *string `json:"detail,omitempty"`
+
+	// Errors The broken pipeline rules, only on a 422 from POST /api/runs
+	Errors *[]PipelineError `json:"errors,omitempty"`
 
 	// Field The request field at fault, when there is one (e.g. "pipeline.blocks[2]")
 	Field  *string `json:"field,omitempty"`
@@ -115,6 +170,18 @@ type StartRun struct {
 	Pipeline Pipeline `json:"pipeline"`
 }
 
+// Validation defines model for Validation.
+type Validation struct {
+	// Errors Every problem found, in a fixed order, without knock-on errors
+	Errors []PipelineError `json:"errors"`
+
+	// Valid True exactly when errors is empty
+	Valid bool `json:"valid"`
+}
+
+// ValidatePipelineJSONRequestBody defines body for ValidatePipeline for application/json ContentType.
+type ValidatePipelineJSONRequestBody = Pipeline
+
 // StartRunJSONRequestBody defines body for StartRun for application/json ContentType.
 type StartRunJSONRequestBody = StartRun
 
@@ -126,6 +193,9 @@ type ServerInterface interface {
 	// GetLevel One level, public fields only
 	// (GET /api/levels/{id})
 	GetLevel(w http.ResponseWriter, r *http.Request, id LevelID)
+	// ValidatePipeline Check a pipeline against a level's rules
+	// (POST /api/levels/{id}/validate)
+	ValidatePipeline(w http.ResponseWriter, r *http.Request, id LevelID)
 	// StartRun Start a run of a level with a pipeline
 	// (POST /api/runs)
 	StartRun(w http.ResponseWriter, r *http.Request)
@@ -171,6 +241,32 @@ func (siw *ServerInterfaceWrapper) GetLevel(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetLevel(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidatePipeline operation middleware
+func (siw *ServerInterfaceWrapper) ValidatePipeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id LevelID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidatePipeline(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -316,6 +412,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/levels", wrapper.ListLevels)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/levels/{id}", wrapper.GetLevel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/levels/{id}/validate", wrapper.ValidatePipeline)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/runs", wrapper.StartRun)
 
 	return m

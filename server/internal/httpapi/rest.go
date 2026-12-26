@@ -16,6 +16,7 @@ import (
 	oapi "github.com/vschetko/ship-it/server/internal/api"
 	"github.com/vschetko/ship-it/server/internal/game"
 	"github.com/vschetko/ship-it/server/internal/level"
+	"github.com/vschetko/ship-it/server/internal/pipeline"
 	"github.com/vschetko/ship-it/server/internal/sim"
 )
 
@@ -34,6 +35,7 @@ var (
 type rest struct {
 	levels []oapi.Level // built once, from public fields only
 	byID   map[string]oapi.Level
+	rules  map[string]sim.Level // for the validator; never written to a response
 	reg    *game.Registry
 }
 
@@ -57,11 +59,12 @@ func publicLevel(f level.File) oapi.Level {
 }
 
 func newREST(files []level.File, reg *game.Registry) *rest {
-	r := &rest{levels: []oapi.Level{}, byID: map[string]oapi.Level{}, reg: reg}
+	r := &rest{levels: []oapi.Level{}, byID: map[string]oapi.Level{}, rules: map[string]sim.Level{}, reg: reg}
 	for _, f := range files { // LoadDir sorts by name: the id order
 		l := publicLevel(f)
 		r.levels = append(r.levels, l)
 		r.byID[l.Id] = l
+		r.rules[l.Id] = f.Level
 	}
 	return r
 }
@@ -79,31 +82,88 @@ func (h *rest) GetLevel(w http.ResponseWriter, _ *http.Request, id oapi.LevelID)
 	writeJSON(w, http.StatusOK, l)
 }
 
-func (h *rest) StartRun(w http.ResponseWriter, r *http.Request) {
+// ValidatePipeline answers 200 whether or not the pipeline is valid (spec 0006 item 9).
+func (h *rest) ValidatePipeline(w http.ResponseWriter, r *http.Request, id oapi.LevelID) {
+	var req oapi.Pipeline
+	if !readBody(w, r, &req) {
+		return
+	}
+	if detail, field, ok := checkPipelineShape(req, ""); !ok {
+		writeProblem(w, http.StatusBadRequest, detail, field)
+		return
+	}
+	lvl, ok := h.rules[id]
+	if !ok {
+		writeProblem(w, http.StatusNotFound, "no such level", "")
+		return
+	}
+	errs := pipelineErrors(pipeline.Validate(lvl, simPipeline(req)))
+	writeJSON(w, http.StatusOK, oapi.Validation{Valid: len(errs) == 0, Errors: errs})
+}
+
+// pipelineErrors maps the validator's problems to the wire, with no null lists.
+func pipelineErrors(problems []pipeline.Problem) []oapi.PipelineError {
+	out := make([]oapi.PipelineError, 0, len(problems))
+	for _, p := range problems {
+		e := oapi.PipelineError{
+			Code: oapi.PipelineErrorCode(p.Code), Message: p.Message,
+			Blocks: []oapi.BlockKind{}, Edges: [][]string{},
+		}
+		for _, b := range p.Blocks {
+			e.Blocks = append(e.Blocks, oapi.BlockKind(b))
+		}
+		for _, c := range p.Edges {
+			e.Edges = append(e.Edges, []string{c.From, c.To})
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// readBody applies the request rules of spec 0005 item 9 and decodes the body. On failure it
+// has already answered.
+func readBody(w http.ResponseWriter, r *http.Request, into any) bool {
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 		writeProblem(w, http.StatusUnsupportedMediaType, "the body must be application/json", "")
-		return
+		return false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			writeProblem(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the body is over %d bytes", maxBodyBytes), "")
-			return
+			return false
 		}
 		writeProblem(w, http.StatusBadRequest, "the body could not be read", "")
-		return
+		return false
 	}
-	var req oapi.StartRun
-	if detail, field, ok := decodeStrict(body, &req); !ok {
+	if detail, field, ok := decodeStrict(body, into); !ok {
 		writeProblem(w, http.StatusBadRequest, detail, field)
+		return false
+	}
+	return true
+}
+
+func (h *rest) StartRun(w http.ResponseWriter, r *http.Request) {
+	var req oapi.StartRun
+	if !readBody(w, r, &req) {
 		return
 	}
 	if detail, field, ok := validateStartRun(req); !ok {
 		writeProblem(w, http.StatusBadRequest, detail, field)
 		return
 	}
-	info, err := h.reg.Start(sessionFrom(r.Context()), clientIP(r), req.Level, simPipeline(req.Pipeline))
+	lvl, ok := h.rules[req.Level]
+	if !ok {
+		writeProblem(w, http.StatusNotFound, "no such level", "level")
+		return
+	}
+	p := simPipeline(req.Pipeline)
+	if errs := pipelineErrors(pipeline.Validate(lvl, p)); len(errs) > 0 {
+		writeInvalidPipeline(w, errs)
+		return
+	}
+	info, err := h.reg.Start(sessionFrom(r.Context()), clientIP(r), req.Level, p)
 	var pe game.PipelineError
 	switch {
 	case err == nil:
@@ -161,27 +221,35 @@ func validateStartRun(req oapi.StartRun) (detail, field string, ok bool) {
 		return "must match " + levelIDRule.String(), "level", false
 	case p.Blocks == nil && p.Edges == nil:
 		return "missing", "pipeline", false
+	}
+	return checkPipelineShape(p, "pipeline.")
+}
+
+// checkPipelineShape checks the Pipeline schema; prefix is where the pipeline sits in the
+// body ("" or "pipeline.").
+func checkPipelineShape(p oapi.Pipeline, prefix string) (detail, field string, ok bool) {
+	switch {
 	case p.Blocks == nil:
-		return "missing", "pipeline.blocks", false
+		return "missing", prefix + "blocks", false
 	case p.Edges == nil:
-		return "missing", "pipeline.edges", false
+		return "missing", prefix + "edges", false
 	case len(p.Blocks) > maxBlocks:
-		return fmt.Sprintf("at most %d blocks", maxBlocks), "pipeline.blocks", false
+		return fmt.Sprintf("at most %d blocks", maxBlocks), prefix + "blocks", false
 	case len(p.Edges) > maxEdges:
-		return fmt.Sprintf("at most %d edges", maxEdges), "pipeline.edges", false
+		return fmt.Sprintf("at most %d edges", maxEdges), prefix + "edges", false
 	}
 	for i, b := range p.Blocks {
 		if !b.Valid() {
-			return "unknown block kind", fmt.Sprintf("pipeline.blocks[%d]", i), false
+			return "unknown block kind", fmt.Sprintf("%sblocks[%d]", prefix, i), false
 		}
 	}
 	for i, e := range p.Edges {
 		if len(e) != 2 {
-			return "an edge is a pair [from, to]", fmt.Sprintf("pipeline.edges[%d]", i), false
+			return "an edge is a pair [from, to]", fmt.Sprintf("%sedges[%d]", prefix, i), false
 		}
 		for j, node := range e {
 			if len(node) > maxEdgeNodeName {
-				return fmt.Sprintf("at most %d characters", maxEdgeNodeName), fmt.Sprintf("pipeline.edges[%d][%d]", i, j), false
+				return fmt.Sprintf("at most %d characters", maxEdgeNodeName), fmt.Sprintf("%sedges[%d][%d]", prefix, i, j), false
 			}
 		}
 	}

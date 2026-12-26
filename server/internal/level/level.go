@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/vschetko/ship-it/server/internal/pipeline"
 	"github.com/vschetko/ship-it/server/internal/sim"
 )
 
@@ -167,12 +168,9 @@ func balancePipelines(file string, in map[string]pipelineSpec, lvl sim.Level) ([
 			}
 			p.Edges = append(p.Edges, sim.Edge{From: e[0], To: e[1]})
 		}
-		// The engine doesn't enforce required blocks (the pipeline validator does, days 7-8),
-		// so the loader does: the check must compare pipelines a player could build.
-		for _, req := range lvl.Required {
-			if !slices.Contains(p.Blocks, req) {
-				return nil, fieldError(file, f+".blocks", "lacks the required block %q", req)
-			}
+		// The balance check must compare pipelines a player could build (spec 0006 item 11).
+		if problems := pipeline.Validate(lvl, p.Pipeline); len(problems) > 0 {
+			return nil, fieldError(file, f, "breaks a rule (%s): %s", problems[0].Code, problems[0].Message)
 		}
 		if _, err := sim.New(lvl, p.Pipeline, 1); err != nil {
 			return nil, fieldError(file, f, "the engine can't run it: %v", err)
@@ -212,6 +210,15 @@ func nonNegative(file, field string, v *int) (int, error) {
 	n, err := required(file, field, v)
 	if err == nil && n < 0 {
 		err = fieldError(file, field, "is %d, must not be negative", n)
+	}
+	return n, err
+}
+
+// positive is for block numbers: the API promises at least 1 (spec 0006 item 12).
+func positive(file, field string, v *int) (int, error) {
+	n, err := required(file, field, v)
+	if err == nil && n < 1 {
+		err = fieldError(file, field, "is %d, must be at least 1", n)
 	}
 	return n, err
 }
@@ -290,10 +297,10 @@ func fromPublic(file string, pub publicFile) (sim.Level, error) {
 		spec := pub.Blocks[name]
 		field := "blocks." + name
 		var s sim.BlockSpec
-		if s.Minutes, err = nonNegative(file, field+".minutes", spec.Minutes); err != nil {
+		if s.Minutes, err = positive(file, field+".minutes", spec.Minutes); err != nil {
 			return lvl, err
 		}
-		if s.Runners, err = nonNegative(file, field+".runners", spec.Runners); err != nil {
+		if s.Runners, err = positive(file, field+".runners", spec.Runners); err != nil {
 			return lvl, err
 		}
 		lvl.Blocks[b] = s

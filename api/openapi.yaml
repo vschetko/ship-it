@@ -6,9 +6,9 @@ info:
   title: Ship It! API
   version: 0.1.0
   description: >-
-    Levels and runs. A run is played over the WebSocket at /ws (see
-    server/internal/protocol); this API only lists levels and starts runs. Every request
-    and response is JSON; errors are RFC 9457 problem details.
+    Levels, pipeline validation and runs. A run is played over the WebSocket at /ws (see
+    server/internal/protocol); this API lists levels, checks pipelines and starts runs.
+    Every request and response is JSON; errors are RFC 9457 problem details.
 servers:
   - url: /
 paths:
@@ -37,6 +37,30 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Level" }
         "404": { $ref: "#/components/responses/Problem" }
+  /api/levels/{id}/validate:
+    post:
+      operationId: validatePipeline
+      summary: Check a pipeline against a level's rules
+      description: >-
+        Answers 200 whether or not the pipeline is valid: a half-built pipeline is a normal
+        answer, not a failed request. Creates nothing. POST /api/runs applies the same rules.
+      parameters:
+        - $ref: "#/components/parameters/LevelID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Pipeline" }
+      responses:
+        "200":
+          description: The verdict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Validation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
   /api/runs:
     post:
       operationId: startRun
@@ -44,7 +68,8 @@ paths:
       description: >-
         Creates the run in a waiting state; its clock starts when the owner first attaches
         at /ws?run={id}. Sets the guest cookie if the request has none. Starting a run
-        abandons the session's previous live run.
+        abandons the session's previous live run. A pipeline that breaks the level's rules
+        gets 422 with the same errors the validate endpoint gives.
       requestBody:
         required: true
         content:
@@ -133,6 +158,51 @@ components:
             minItems: 2
             maxItems: 2
             items: { type: string, maxLength: 16 }
+    Validation:
+      type: object
+      additionalProperties: false
+      required: [valid, errors]
+      properties:
+        valid:
+          description: True exactly when errors is empty
+          type: boolean
+        errors:
+          description: Every problem found, in a fixed order, without knock-on errors
+          type: array
+          items: { $ref: "#/components/schemas/PipelineError" }
+    PipelineErrorCode:
+      type: string
+      enum:
+        - missing_block
+        - not_connected
+        - cycle
+        - canary_not_last
+        - too_many_runners
+        - not_available
+        - bad_connection
+        - duplicate_block
+    PipelineError:
+      description: One broken rule and what it points at
+      type: object
+      additionalProperties: false
+      required: [code, message, blocks, edges]
+      properties:
+        code: { $ref: "#/components/schemas/PipelineErrorCode" }
+        message:
+          description: Plain words for the player, shown as is
+          type: string
+        blocks:
+          description: The placed blocks at fault; empty for missing_block
+          type: array
+          items: { $ref: "#/components/schemas/BlockKind" }
+        edges:
+          description: The connections at fault, as pairs [from, to] from the request
+          type: array
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: { type: string, maxLength: 16 }
     StartRun:
       type: object
       additionalProperties: false
@@ -165,3 +235,7 @@ components:
         field:
           description: The request field at fault, when there is one (e.g. "pipeline.blocks[2]")
           type: string
+        errors:
+          description: The broken pipeline rules, only on a 422 from POST /api/runs
+          type: array
+          items: { $ref: "#/components/schemas/PipelineError" }

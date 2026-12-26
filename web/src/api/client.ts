@@ -7,12 +7,16 @@ export type Level = components['schemas']['Level'];
 export type Pipeline = components['schemas']['Pipeline'];
 export type Run = components['schemas']['Run'];
 export type Problem = components['schemas']['Problem'];
+export type Validation = components['schemas']['Validation'];
+export type PipelineError = components['schemas']['PipelineError'];
 
 /** An API error, built from the RFC 9457 problem the server answered with. */
 export class ApiError extends Error {
   readonly status: number;
   readonly field?: string;
   readonly detail?: string;
+  /** The rules a refused pipeline breaks (422 from POST /api/runs). */
+  readonly errors?: PipelineError[];
 
   constructor(status: number, problem?: Partial<Problem>) {
     super(problem?.detail ?? problem?.title ?? `HTTP ${status}`);
@@ -20,6 +24,7 @@ export class ApiError extends Error {
     this.status = status;
     this.field = problem?.field;
     this.detail = problem?.detail;
+    this.errors = problem?.errors;
   }
 }
 
@@ -39,6 +44,21 @@ function fail(response: Response, error: unknown): never {
 /** GET /api/levels: every level's public fields, in id order. */
 export async function listLevels(): Promise<Level[]> {
   const { data, error, response } = await client().GET('/api/levels');
+  if (!data) fail(response, error);
+  return data;
+}
+
+/** POST /api/levels/{id}/validate: what is wrong with a pipeline, if anything. */
+export async function validatePipeline(
+  level: string,
+  pipeline: Pipeline,
+  signal: AbortSignal,
+): Promise<Validation> {
+  const { data, error, response } = await client().POST('/api/levels/{id}/validate', {
+    params: { path: { id: level } },
+    body: pipeline,
+    signal,
+  });
   if (!data) fail(response, error);
   return data;
 }
