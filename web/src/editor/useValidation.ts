@@ -12,10 +12,11 @@ type Settled = Exclude<Verdict, { kind: 'checking' }>;
 export function useValidation(level: string, revision: number, pipeline: Pipeline) {
   const [opened] = useState(revision);
   const [retry, setRetry] = useState({ count: 0, revision: -1 });
-  const [last, setLast] = useState<{ check: string; verdict: Settled } | null>(null);
+  const [last, setLast] = useState<{ check: number; verdict: Settled } | null>(null);
 
-  // Names one check: a reply counts only while its check is still the current one.
-  const check = `${revision}/${retry.count}`;
+  // Numbers the checks: each change and each Try again makes a new, higher one. A reply counts
+  // only while its check is still the current one.
+  const check = revision + retry.count;
   // Opening the level and Try again don't wait; a change does.
   const delay = revision === opened || revision === retry.revision ? 0 : DEBOUNCE_MS;
 
@@ -44,7 +45,11 @@ export function useValidation(level: string, revision: number, pipeline: Pipelin
     /** The latest reply, even while a newer check is under way (D32). */
     settled: last?.verdict,
     tryAgain: () => setRetry((r) => ({ count: r.count + 1, revision })),
-    /** Takes the errors a refused start gave as the reply for the pipeline on screen. */
-    refuse: (errors: PipelineError[]) => setLast({ check, verdict: { kind: 'answered', errors } }),
+    /**
+     * Takes the errors a refused start gave as the reply for the pipeline that was run. A
+     * pipeline edited since then may have its own reply already, which stays.
+     */
+    refuse: (errors: PipelineError[]) =>
+      setLast((l) => (l && l.check > check ? l : { check, verdict: { kind: 'answered', errors } })),
   };
 }

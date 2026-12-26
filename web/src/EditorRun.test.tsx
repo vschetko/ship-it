@@ -8,7 +8,9 @@ import {
   button,
   buildApproved,
   canvas,
+  checking,
   click,
+  connection,
   connections,
   deferred,
   goLive,
@@ -22,6 +24,7 @@ import {
   problemResponse,
   problems,
   queryButton,
+  remove,
   runButton,
   settle,
   sorted,
@@ -100,6 +103,26 @@ describe('starting a run (item 27)', () => {
     expect(FakeWebSocket.instances).toHaveLength(0);
     // Until the next change (D34).
     expect(runButton()).toBeDisabled();
+  });
+
+  it('keeps edits made while a run is starting, and their reply (D34)', async () => {
+    const server = await open();
+    await buildApproved();
+    const start = deferred();
+    server.start = () => start.promise;
+    await click(runButton());
+    await remove(connection('Build', 'Prod deploy'));
+    await advance(300); // the edited pipeline is approved
+    start.resolve(
+      problemResponse(422, [
+        { code: 'missing_block', message: 'Security scan', blocks: [], edges: [] },
+      ]),
+    );
+    await settle();
+    expect(server.runs[0]?.body.pipeline.edges).toContainEqual(['build', 'prod']);
+    expect(connections()).not.toContain('Build>Prod deploy');
+    expect(checking()).not.toBeInTheDocument();
+    expect(runButton()).toBeEnabled();
   });
 
   it.each([

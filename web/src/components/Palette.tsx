@@ -26,12 +26,15 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 export function Palette({ level, placed, onPlace, onDrop }: Props) {
   const [ghost, setGhost] = useState<(Point & { kind: BlockKind }) | null>(null);
   const stop = useRef<(() => void) | null>(null);
+  // The latest press became a drag, so the click the browser may still fire isn't one.
+  const dragged = useRef(false);
   useEffect(() => () => stop.current?.(), []);
 
   function grab(kind: BlockKind, e: ReactPointerEvent) {
-    if (e.button !== 0) return;
+    dragged.current = false;
+    // Ctrl+click opens the context menu on a Mac, and its release may never be reported.
+    if (e.button !== 0 || e.ctrlKey) return;
     const from = { x: e.clientX, y: e.clientY };
-    let dragging = false;
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const end = () => {
@@ -43,8 +46,9 @@ export function Palette({ level, placed, onPlace, onDrop }: Props) {
     window.addEventListener(
       'pointermove',
       (m) => {
-        dragging ||= Math.hypot(m.clientX - from.x, m.clientY - from.y) >= DRAG_THRESHOLD;
-        if (dragging) setGhost({ kind, x: m.clientX, y: m.clientY });
+        if (m.buttons === 0) return end(); // released where the page couldn't see it
+        dragged.current ||= Math.hypot(m.clientX - from.x, m.clientY - from.y) >= DRAG_THRESHOLD;
+        if (dragged.current) setGhost({ kind, x: m.clientX, y: m.clientY });
       },
       { signal },
     );
@@ -52,7 +56,7 @@ export function Palette({ level, placed, onPlace, onDrop }: Props) {
       'pointerup',
       (u) => {
         end();
-        if (dragging) onDrop(kind, { x: u.clientX, y: u.clientY });
+        if (dragged.current) onDrop(kind, { x: u.clientX, y: u.clientY });
       },
       { signal },
     );
@@ -71,7 +75,10 @@ export function Palette({ level, placed, onPlace, onDrop }: Props) {
             key={b.kind}
             className="palette-block"
             disabled={placed.has(b.kind)}
-            onClick={() => onPlace(b.kind)}
+            onClick={(e) => {
+              // Enter is a click with detail 0: no pointer, so never the end of a drag.
+              if (e.detail === 0 || !dragged.current) onPlace(b.kind);
+            }}
             onPointerDown={(e) => grab(b.kind, e)}
           >
             <strong>{blockNames[b.kind]}</strong>{' '}
