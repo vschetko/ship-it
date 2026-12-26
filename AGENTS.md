@@ -22,9 +22,11 @@ agents write the code, and the owner decides and reviews.
 - Node 24 (`.node-version`, as in CI);
 - Python 3.10 or newer (the edit-guard hook and `scripts/`);
 - Docker;
-- `golangci-lint` and `tygo` at the versions pinned in `.github/workflows/ci.yml`.
+- `golangci-lint` and `tygo` at the versions pinned in `.github/workflows/ci.yml`;
+- Playwright's Chromium, for the browser test: `cd web && npx playwright install chromium`.
 
-`bin/check` checks these versions first and says what to install.
+`bin/check` checks the versions of the tools it runs first and says what to install; a missing
+Chromium shows only when the browser test starts.
 
 ## How work flows
 

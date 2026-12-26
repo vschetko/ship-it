@@ -21,6 +21,17 @@ the PR, and "not recorded" replaces any number the PR doesn't give. These entrie
 
 ## Entries
 
+### #38 — Spec 0006: pipeline editor and validator, days 7-8 (2026-12-26)
+
+- **Spec:** docs/specs/0006-pipeline-editor.md
+- **Agents used:** `test-writer`, twice (server, then web): the red tests, and the spec questions that became D28-D34. `code-review` at high effort found 3 real bugs, each reproduced by a failing test and fixed (f831d64): a refused start could leave the editor on "Checking…"; a drag let go over its palette button still placed the block; Ctrl+click on a Mac left a block stuck to the cursor. The main session wrote the spec, the implementation, the CI job and the docs, and a few of the tests. The review ran before two later commits (db7b64f, D32-D34, and the review fixes), which were tested but not reviewed again. `sim-auditor` was not needed: `internal/sim`, the bot and golden files are unchanged.
+- **Agent-written vs rewritten:** the PR says all agent-written; no share recorded. Changes to existing tests: wording only in three tests (D31); `fixtures/pipelines.test.ts` deleted with its source, and the `App.test.tsx` test that started a run from the fixture (`EditorRun.test.tsx` covers starting a run).
+- **Owner interventions:** settled D1-D34 in the grilling session and its follow-ups, accepting the recommended answers; approved the spec and contract before the tests; closed #30 (npm updates, D25).
+- **Rejected attempts:** none
+- **Time:** not recorded
+- **Session cost:** not recorded
+- **Lessons:** all three review bugs were in how gestures and timing interact, which neither the red tests nor the browser journey covered. Screenshots of the running editor showed layout faults no test could (icon-less zoom buttons, Tidy up pushing blocks out of view). React Flow 13 had replaced its change helpers, so the agent had to read the installed types rather than rely on memory. CI passed all 5 checks before the merge, including the first run of the new `browser` job. The Claude review job in CI didn't start: the PR's 4,929 changed lines are over its 1,500-line limit, so full slices need the local `code-review`. The PR says that requiring `browser` before merging means adding it to the `main` ruleset by hand; whether that was done is not recorded. Known limit: blocks can't be connected by keyboard alone (D7).
+
 ### #32 — Spec 0005 D52-D53: tell players a deploy ended their run, follow-up to #29 (2026-12-25)
 
 - **Spec:** docs/specs/0005-run-phase.md (D52, D53)

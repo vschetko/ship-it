@@ -238,7 +238,8 @@ public.
 ### Level data
 
 - **Public**, YAML in the repo: name, brief, available and required blocks, runner pool,
-  block cost and duration, run length.
+  block cost and duration, run length. Every level must require Build and Prod deploy, or it
+  can't load (spec 0006 D28).
 - **Hidden tuning**, encrypted in the repo with **SOPS + age**: catch rates, bug mix, commit
   rate, event scripts, star thresholds. The key is in GitHub Actions secrets and Kamal secrets.
 - **Made-up sample levels** stay readable in the repo. Tests and golden files use them, and
