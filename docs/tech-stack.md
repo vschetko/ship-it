@@ -71,7 +71,7 @@ in one Go process.
 | Tech | Role |
 |---|---|
 | **Docker + `docker compose`** | One-command local start (sample levels without the key) |
-| **GitHub Actions** | CI: lint, test, determinism, build, generate the landing replay, deploy |
+| **GitHub Actions** | CI: lint, test, determinism, build, browser test, generate the landing replay, deploy |
 | **Kamal** | Deploys to the cv-app VPS as its own service, `shipit.shchetkov.dev` (ADR 0002) |
 | **kamal-proxy + Cloudflare Tunnel** | Shared with cv-app. One more hostname on the existing tunnel |
 | **Postgres backup accessory** | Scheduled dumps to R2, pinned image, memory-capped |

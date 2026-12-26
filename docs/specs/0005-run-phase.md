@@ -9,6 +9,10 @@
 - **Contract under review with this spec:** [`api/openapi.yaml`](../../api/openapi.yaml)
   and [`server/internal/protocol/run.go`](../../server/internal/protocol/run.go) (D28)
 
+> **Later changes:** spec 0006 (PR #38) replaced parts of this one. The validator now decides
+> which pipelines `POST /api/runs` accepts (item 8), there is an editor screen (item 33), the
+> fixture pipelines are gone (item 34, D1, T7), and a Playwright test exists (Out of scope, D19).
+
 ## Goal
 
 A player can pick a sample level, start a run with a pipeline, and play it live: the server

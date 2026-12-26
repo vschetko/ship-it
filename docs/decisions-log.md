@@ -166,6 +166,21 @@ The spec's Decisions (D1-D53) and Trade-offs (T1-T10) are the detailed record; o
 | On a real deploy, kamal-proxy drops the sockets before the 1001 can be sent, so each server process names itself with a random instance id: `run_started` carries it, and every 4410 close names the current one. A 4410 from another instance means "Server updated" (spec 0005 D53, owner, 2026-12-25; changes ADR 0002, Amendment 2). [PR #32](https://github.com/vschetko/ship-it/pull/32) | The only party that can say it after the proxy cuts the socket is the new server; the reason is the same for every run id, so it reveals nothing about which exist (D30). Cost: a crash restart also says "Server updated"; restart timing becomes public (deploys already are, through `/up`); one more field in the contract |
 | TanStack Query and Tailwind stay in the planned stack, marked "not adopted yet": spec 0005 calls `openapi-fetch` directly and uses plain CSS (D9) (owner, 2026-12-25). | Decide when a slice needs caching or more styling |
 
+## Days 7-8 pipeline editor decisions (PR #38, spec 0006)
+
+The spec's Decisions (D1-D34) and Trade-offs (T1-T4) are the detailed record; only what changes or extends earlier rows, or ADRs, is here. [PR #38](https://github.com/vschetko/ship-it/pull/38)
+
+| Decision | Why |
+|---|---|
+| Changes the design doc's graph meaning: "A comes before B" means A lies on **some** path to B, not every path, so tests may run beside Build and no rule about Build's position is left (spec 0006 D1). [PR #38](https://github.com/vschetko/ship-it/pull/38) | A block waits for all its inputs, so some path is enough. It matches the engine and real CI, and gives levels more valid solutions; the cost is a simpler validator to show off (T1) |
+| Defers Q8's parallel worktrees: the editor slice was one spec, one PR, one session, with no parallel worktrees yet (D2). [PR #38](https://github.com/vschetko/ship-it/pull/38) | A validator without an editor isn't a vertical slice |
+| Extends Q19: one validator, `internal/pipeline`, serves `POST /api/levels/{id}/validate`, `POST /api/runs` and the level loader, and is tested against `sim.New`. An invalid pipeline gets 422 with the same errors, replacing spec 0005's `sim.New`-only check (D5, D19). [PR #38](https://github.com/vschetko/ship-it/pull/38) | The editor can't disagree with the server and nobody can skip the rules; the core stays safe on its own (T3). Cost: every check is a round trip (T2) |
+| The validate endpoint has no rate limit until day 10 and counts towards no limit (D3; spec item 9). [PR #38](https://github.com/vschetko/ship-it/pull/38) | Each check is tiny: at most 7 blocks and 64 connections |
+| Refines spec 0004's rule that `minimum` uses only required blocks: a level that doesn't require both Build and Prod deploy can't load, because its `minimum` pipeline breaks a validator rule. There is no separate check (D28). [PR #38](https://github.com/vschetko/ship-it/pull/38) | Follows from the loader applying the validator to every balance pipeline (D5) |
+| Playwright tests no longer wait for the Playwright MCP (spec 0005 ruled them out until then): one Chromium test against the real server runs in its own CI job and in `bin/check` (`--fast` skips it). The MCP server stays in issue #8 (D13, D23). [PR #38](https://github.com/vschetko/ship-it/pull/38) | jsdom can't really drag and drop, and dragging is the slice's main interaction; the cost is slower CI and `bin/check` (T4) |
+| `internal/pipeline` stays outside the owner-review zone; `code-review` runs at high effort (D22). [PR #38](https://github.com/vschetko/ship-it/pull/38) | Same reasoning as `internal/game` (spec 0005 D24), plus the randomised test against `sim.New` |
+| TanStack Query and Tailwind stay "not adopted yet" after the editor slice; of the UI libraries only `@xyflow/react` is added (D12). `@playwright/test` is added for development. Both are pinned. [PR #38](https://github.com/vschetko/ship-it/pull/38) | React Flow saves writing graph UI; jsdom can't drag |
+
 ## Day-1 checks
 
 | Check | Result |
