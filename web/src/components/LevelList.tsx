@@ -1,14 +1,13 @@
-// The level list (spec 0005 items 33, 34).
+// The level list (spec 0005 item 33, spec 0006 item 13).
 import type { Level } from '../api/client';
 
 interface Props {
   levels: Level[];
+  /** Opens the level's pipeline editor. */
   onStart: (levelId: string) => void;
-  /** The level being started, whose button is disabled meanwhile. */
-  starting?: string | null;
 }
 
-export function LevelList({ levels, onStart, starting = null }: Props) {
+export function LevelList({ levels, onStart }: Props) {
   return (
     <ul className="levels">
       {levels.map((level) => (
@@ -18,7 +17,7 @@ export function LevelList({ levels, onStart, starting = null }: Props) {
           <p className="level-facts">
             {level.runMinutes} minutes · {level.runners} runners
           </p>
-          <button type="button" disabled={starting !== null} onClick={() => onStart(level.id)}>
+          <button type="button" onClick={() => onStart(level.id)}>
             Play {level.name}
           </button>
         </li>

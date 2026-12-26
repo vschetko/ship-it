@@ -5,7 +5,8 @@
 # scripts/test_bin_check.py fails when a one-line `run:` in ci.yml is missing here.
 #
 # Usage: bin/check          everything
-#        bin/check --fast   skips the web build and the race detector, for quick loops
+#        bin/check --fast   skips the web build, the browser test and the race detector, for
+#                           quick loops
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
@@ -102,6 +103,8 @@ step "web lint" bash -c 'cd web && npm run lint'
 step "web typecheck" bash -c 'cd web && npm run typecheck'
 step "web tests" bash -c 'cd web && npm test'
 (( fast )) || step "web build" bash -c 'cd web && npm run build'
+# browser job
+(( fast )) || step "browser test" bash -c 'cd web && npm run test:e2e'
 # agents job
 step "hook tests" python3 .claude/hooks/test_guard_edits.py
 step "harness script tests" python3 -m unittest discover -s scripts -p 'test_*.py'
@@ -109,4 +112,4 @@ step "agent settings check" python3 scripts/check_agent_frontmatter.py
 step "settings guards check" python3 scripts/check_settings_guards.py
 step "golden bump check" python3 scripts/check_golden_bump.py origin/main
 
-echo "bin/check: all checks passed$( (( fast )) && echo ' (--fast: no web build, no race detector)')"
+echo "bin/check: all checks passed$( (( fast )) && echo ' (--fast: no web build, browser test or race detector)')"

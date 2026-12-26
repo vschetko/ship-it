@@ -56,7 +56,7 @@ So "agent-written vs rewritten" is countable from `git log` for the retrospectiv
 
 | Task | Command |
 |---|---|
-| **Every CI check, in CI's order** | `bin/check` (`--fast`: no web build, no race detector) |
+| **Every CI check, in CI's order** | `bin/check` (`--fast`: no web build, browser test or race detector) |
 | Go tests | `cd server && go test -race ./...` |
 | Golden files (after an `EngineVersion` bump or a level retune) | `cd server && go test ./internal/sim -run Golden -update` |
 | Go lint | `cd server && golangci-lint run` |
@@ -65,6 +65,7 @@ So "agent-written vs rewritten" is countable from `git log` for the retrospectiv
 | Regenerate protocol types | `cd server && tygo generate` |
 | Regenerate OpenAPI code (after changing `api/openapi.yaml`) | `cd server && go generate ./internal/api` and `cd web && npm run generate:api` |
 | Web checks | `cd web && npm run lint && npm run typecheck && npm test && npm run build` |
+| Browser test (once: `npx playwright install chromium`) | `cd web && npm run test:e2e` |
 | Everything locally | `docker compose up --build` → http://localhost:8080 |
 | Agent guardrail tests | `python3 .claude/hooks/test_guard_edits.py && python3 -m unittest discover -s scripts -p 'test_*.py' && python3 scripts/check_agent_frontmatter.py && python3 scripts/check_settings_guards.py` |
 

@@ -5,7 +5,7 @@
 - Layout:
   - `cmd/server`: the main binary;
   - `internal/<area>`: one package per concern: `sim` (the deterministic core),
-    `simrules`, `bot`, `balance`, `level`, `game` (run registry, goroutine per game),
+    `simrules`, `bot`, `balance`, `level`, `pipeline` (the validator), `game` (run registry, goroutine per game),
     `httpapi` (routes, guest sessions, run socket), `api` (generated from
     `api/openapi.yaml`), `protocol` (WebSocket wire types), `clock`, `config`, `webui`;
     later `store`;

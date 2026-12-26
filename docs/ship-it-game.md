@@ -11,7 +11,8 @@ defend every line.
   [0003 how agents build Ship It!](adr/0003-how-agents-build-ship-it.md)
 
 Status: design settled in the grilling session of 2026-12-12. Built so far: the engine
-(spec 0003), the bot and balance check (spec 0004), and live play over WebSocket (spec 0005).
+(spec 0003), the bot and balance check (spec 0004), live play over WebSocket (spec 0005), and
+the pipeline editor and validator (spec 0006).
 
 ## Concept
 
@@ -124,17 +125,23 @@ Exact rates are hidden (see *Level data*).
 **What a graph means:**
 - A block with several inputs waits for **all** of them (AND-join).
 - A bug counts as caught if **any** branch catches it.
-- "A comes before B" means A lies on **every** path from the start to B.
+- "A comes before B" means A lies on **some** path to B: B waits for all its inputs, so that
+  is enough. Tests may run beside Build (spec 0006 D1).
 
-**The validator** runs only on the server, about 300 ms after the player stops editing.
-Each error points to the block or connection that caused it. It rejects:
-- cycles;
-- anything other than exactly one start (commit) and one end (prod deploy);
+**The validator** runs only on the server, about 300 ms after the player stops editing, and
+again when a run starts. It reports every error at once, without knock-on errors, and each
+points to the blocks or connections that caused it (spec 0006 items 1–7). It rejects:
+- a missing Build, Prod deploy or block the level requires;
 - blocks not on a path from the start to Prod;
-- a deploy without Build before it;
-- a Canary that isn't the only block directly before Prod, when the level uses Canary;
-- a missing required block;
-- a block needing more runners than the level's pool.
+- cycles;
+- a Canary, when placed, that isn't the only block directly before Prod;
+- a block needing more runners than the level's pool, or that the level doesn't offer;
+- connections that make no sense (into the start, out of Prod, a block to itself, to a block
+  that isn't placed), and a block placed twice.
+
+**The editor** starts with Commit and Prod deploy, unconnected. Run is enabled only while the
+server approves exactly the pipeline on screen. After a run the player can edit the pipeline or
+run it again; each level's pipeline is kept in memory until the page reloads.
 
 ### 2. Run phase (simulation, async)
 
@@ -187,7 +194,7 @@ pipeline. The server runs the simulation and streams events over WebSocket.
   client saw; after that the run is abandoned and doesn't count.
 
 **Live play** (spec 0005):
-- **Starting:** the player picks a level; `POST /api/runs {level, pipeline}` creates a
+- **Starting:** the player picks a level and builds a pipeline; `POST /api/runs {level, pipeline}` creates a
   **waiting** run and returns its id. The clock starts when the player first attaches at
   `/ws?run=<id>&after=<seq>`; a run nobody attaches to within 30 s is abandoned.
 - **Messages:** `run_started` (seq 1), then one `tick` message per tick from 0 to the end,

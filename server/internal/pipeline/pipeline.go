@@ -85,7 +85,7 @@ func Validate(lvl sim.Level, p sim.Pipeline) []Problem {
 		}
 	}
 	for _, group := range cycles {
-		add(Cycle, list(group)+" form a loop: each waits for the others", group, g.inside(group))
+		add(Cycle, list(group)+" form a loop, so none of them can start", group, g.inside(group))
 	}
 	if g.placed(sim.Canary) && !cutOff[sim.Canary] && !inCycle(sim.Canary) {
 		if around := g.aroundCanary(); len(around) > 0 {

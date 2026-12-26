@@ -43,7 +43,7 @@ PROBES = re.compile(r"^(python3 --version|node --version|golangci-lint version|g
 
 # CI jobs bin/check mirrors. The image job (Docker build and smoke test) is not in spec 0002
 # item 4's list.
-JOBS = ("server", "web", "agents")
+JOBS = ("server", "web", "browser", "agents")
 
 
 def ci_single_line_runs() -> list[str]:
@@ -137,6 +137,7 @@ class BinCheck(unittest.TestCase):
         r, calls = self.run_check("--fast")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("npm run build", calls)
+        self.assertNotIn("npm run test:e2e", calls)
         self.assertNotIn("go test -race ./...", calls)
         self.assertIn("go test ./...", calls)
         self.assertIn("npm test", calls)
